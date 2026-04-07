@@ -76,4 +76,4 @@ npm run build
 
 ## Credits ✍
 
-Implementation by [@Pappyjay23](https://github.com/Pappyjay23)
+Implementation by [Peace Jinadu-Paul](https://github.com/Pappyjay23)
