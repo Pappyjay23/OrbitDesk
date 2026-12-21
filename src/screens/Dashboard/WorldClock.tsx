@@ -1,6 +1,7 @@
 import AddCityModal from "@/components/Dashboard/WorldClock/AddCityModal";
 import DeleteCityModal from "@/components/Dashboard/WorldClock/DeleteCityModal";
 import LoadingScreen from "@/components/Loading/Loading";
+import ClockTime from "@/components/ui/ClockTime";
 import { UseTheme } from "@/context/ThemeContext";
 import { UseWorldClock } from "@/context/WorldClockContext";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
@@ -57,10 +58,10 @@ const WorldClockScreen = () => {
 				</h1>
 
 				<div className='flex items-center justify-center gap-2 whitespace-nowrap'>
-					<h1 className='font-black text-[16vw] md:text-[17vw] leading-none tabular-nums'>
-						{currentRegion?.time ?? ""}
+					<h1 className='font-black text-[16vw] md:text-[17vw] leading-none'>
+						<ClockTime value={currentRegion?.time ?? ""} />
 					</h1>
-					<span className='inline-block min-w-[1.5em] text-xs md:text-[1.5rem] xl:text-[3rem] font-black tabular-nums'>
+					<span className='inline-block min-w-[1.5em] text-xs md:text-[1.5rem] xl:text-[3rem] font-black'>
 						{currentRegion?.ampm ?? ""}
 					</span>
 				</div>
@@ -142,8 +143,10 @@ const WorldClockScreen = () => {
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
 							<div className='flex items-end gap-1 whitespace-nowrap'>
-								<h3 className='text-[3rem] leading-none tabular-nums'>{zone.time}</h3>
-								<span className='inline-block min-w-[1.6em] text-lg font-semibold mb-1 tabular-nums'>
+								<h3 className='text-[3rem] leading-none'>
+									<ClockTime value={zone.time} />
+								</h3>
+								<span className='inline-block min-w-[1.6em] text-lg font-semibold mb-1'>
 									{zone.ampm}
 								</span>
 							</div>

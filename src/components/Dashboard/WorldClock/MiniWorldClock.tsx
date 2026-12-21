@@ -1,3 +1,4 @@
+import ClockTime from "@/components/ui/ClockTime";
 import Skeleton from "@/components/ui/Skeleton";
 import { UseWorldClock } from "@/context/WorldClockContext";
 import { FiBriefcase, FiCoffee } from "react-icons/fi";
@@ -25,11 +26,11 @@ const MiniWorldClock = () => {
 					)}
 				</div>
 				<div className='flex items-center gap-2 whitespace-nowrap'>
-					{/* tabular-nums: Satoshi has tnum, so digit widths never change per tick */}
-					<h1 className='font-black text-[3.2rem] md:text-[4rem] leading-none tabular-nums'>
-						{currentRegion?.time ?? ""}
+					{/* Fixed-slot digits: proportional Satoshi glyphs, zero layout shift */}
+					<h1 className='font-black text-[3.2rem] md:text-[4rem] leading-none'>
+						<ClockTime value={currentRegion?.time ?? ""} />
 					</h1>
-					<span className='inline-block min-w-[1.5em] text-base md:text-[1.5rem] font-black tabular-nums'>
+					<span className='inline-block min-w-[1.5em] text-base md:text-[1.5rem] font-black'>
 						{currentRegion?.ampm ?? ""}
 					</span>
 				</div>
@@ -44,15 +45,15 @@ const MiniWorldClock = () => {
 					}`}>
 					<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
 						<h3 className='break-words'>{zone.city}</h3>
-						<p className='text-xs opacity-70 tabular-nums'>{zone.offsetLabel}</p>
+						<p className='text-xs opacity-70'>{zone.offsetLabel}</p>
 					</div>
 					{zone.time ? (
 						<>
 							<div className='flex justify-center items-end gap-1 font-bold whitespace-nowrap'>
-								<h3 className='text-[2.5rem] md:text-[3rem] leading-none tabular-nums'>
-									{zone.time}
+								<h3 className='text-[2.5rem] md:text-[3rem] leading-none'>
+									<ClockTime value={zone.time} />
 								</h3>
-								<span className='inline-block min-w-[1.6em] text-sm md:text-lg mb-1 tabular-nums'>
+								<span className='inline-block min-w-[1.6em] text-sm md:text-lg mb-1'>
 									{zone.ampm}
 								</span>
 							</div>
