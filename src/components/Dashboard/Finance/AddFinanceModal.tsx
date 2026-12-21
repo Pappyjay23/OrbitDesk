@@ -6,13 +6,12 @@ import { UseFinance } from "@/context/FinanceContext";
 import { UseTheme } from "@/context/ThemeContext";
 import {
 	formatNumberForDisplay,
-	formatReadableBalance,
 	formatReadableDate,
 	parseFormattedInput,
 	parseReadableDateToInput,
 } from "@/utils";
 import { currencySymbols } from "@/utils/constants";
-import { formatRateTimestamp } from "@/utils/currency";
+import { formatMoney, formatRateTimestamp } from "@/utils/currency";
 import { LoaderIcon } from "@/vectors/loader";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
@@ -228,8 +227,6 @@ const AddFinanceModal = ({
 		showConversionPreview && hasPreviewAmount
 			? convertAmount(parsedAmount, currency)
 			: parsedAmount;
-	const displaySymbol =
-		currencySymbols[globalFinanceCurrency] ?? `${globalFinanceCurrency} `;
 
 	const validateField = (
 		field: string,
@@ -350,9 +347,10 @@ const AddFinanceModal = ({
 								{showConversionPreview && hasPreviewAmount && (
 									<span className='text-xs text-foreground/70'>
 										{convertedPreview !== null
-											? `≈ ${displaySymbol}${formatReadableBalance(
-													convertedPreview
-											  )} ${globalFinanceCurrency}`
+											? `≈ ${formatMoney(
+													convertedPreview,
+													globalFinanceCurrency
+											  )}`
 											: `No ${currency} → ${globalFinanceCurrency} rate available`}
 									</span>
 								)}

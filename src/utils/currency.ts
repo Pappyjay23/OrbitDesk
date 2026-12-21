@@ -1,3 +1,5 @@
+import { currencySymbols } from "./constants";
+
 /**
  * Convert `amount` from `fromCurrency` into `toCurrency`.
  *
@@ -23,6 +25,21 @@ export const convertCurrencyAmount = (
 		return null;
 	}
 	return amount / rate;
+};
+
+/**
+ * Full, never-abbreviated money string: "₦42,000.00 NGN", "$1,234.50 USD".
+ * Falls back to the ISO code when no symbol is known.
+ */
+export const formatMoney = (amount: number, currency: string): string => {
+	const code = (currency || "").toUpperCase();
+	const safeAmount = Number.isFinite(amount) ? amount : 0;
+	const formatted = new Intl.NumberFormat("en-US", {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+	}).format(safeAmount);
+	const symbol = code ? currencySymbols[code] : undefined;
+	return symbol ? `${symbol}${formatted} ${code}` : `${formatted} ${code}`.trim();
 };
 
 /** Format a rate-table timestamp for UI labels, e.g. "Dec 21, 4:15 PM". */

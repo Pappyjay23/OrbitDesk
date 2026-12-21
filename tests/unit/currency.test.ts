@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	convertCurrencyAmount,
+	formatMoney,
 	formatRateTimestamp,
 } from "@/utils/currency";
 
@@ -43,6 +44,28 @@ describe("convertCurrencyAmount", () => {
 		expect(
 			convertCurrencyAmount(Number.POSITIVE_INFINITY, "USD", "EUR", eurBaseRates)
 		).toBeNull();
+	});
+});
+
+describe("formatMoney", () => {
+	it("adds thousands separators, two decimals, symbol and currency code", () => {
+		expect(formatMoney(42000, "NGN")).toBe("₦42,000.00 NGN");
+		expect(formatMoney(1234567.5, "USD")).toBe("$1,234,567.50 USD");
+		expect(formatMoney(1234.5, "eur")).toBe("€1,234.50 EUR");
+	});
+
+	it("never abbreviates large values (unlike formatReadableBalance)", () => {
+		expect(formatMoney(1_000_000_000, "USD")).toBe("$1,000,000,000.00 USD");
+		expect(formatMoney(2_500_000, "NGN")).toBe("₦2,500,000.00 NGN");
+	});
+
+	it("falls back to the ISO code when no symbol is known", () => {
+		expect(formatMoney(1234.5, "XYZ")).toBe("1,234.50 XYZ");
+	});
+
+	it("handles zero and non-finite amounts safely", () => {
+		expect(formatMoney(0, "USD")).toBe("$0.00 USD");
+		expect(formatMoney(Number.NaN, "USD")).toBe("$0.00 USD");
 	});
 });
 

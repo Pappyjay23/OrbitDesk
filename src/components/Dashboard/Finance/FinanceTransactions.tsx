@@ -19,6 +19,7 @@ import { UseFinance, type TransactionType } from "@/context/FinanceContext";
 import { Link } from "react-router-dom";
 import DeleteTransactionModal from "./DeleteTransactionModal";
 import { formatReadableBalance } from "@/utils";
+import { formatMoney } from "@/utils/currency";
 
 interface FinanceTransactionsProps {
 	transactionType: "income" | "expense";
@@ -195,10 +196,10 @@ const FinanceTransactions = ({
 								{display.original && (
 									<span className='text-[10px] text-foreground/60 whitespace-nowrap'>
 										{transactionType === "income" ? "+" : "-"}
-										{currencySymbols[display.original.currency] ??
-											`${display.original.currency} `}
-										{formatReadableBalance(display.original.amount, true)}{" "}
-										{display.original.currency}
+										{formatMoney(
+											display.original.amount,
+											display.original.currency
+										)}
 									</span>
 								)}
 							</div>

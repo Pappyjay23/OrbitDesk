@@ -2,6 +2,7 @@ import { IoClose } from "react-icons/io5";
 import type { TransactionTypeWithIcon } from "./FinanceTransactions";
 import { UseFinance } from "@/context/FinanceContext";
 import { currencySymbols } from "@/utils/constants";
+import { formatMoney } from "@/utils/currency";
 import { formatReadableBalance } from "@/utils";
 
 const SingleTransactionModal = ({
@@ -34,14 +35,14 @@ const SingleTransactionModal = ({
 	const transactionDetails: Record<string, string | undefined> = {
 		"Transaction Type": selectedTransaction?.transactionType,
 		Amount: selectedTransaction
-			? `${shownSymbol}${shownAmount.toLocaleString("en-US", {
-					minimumFractionDigits: 2,
-					maximumFractionDigits: 2,
-			  })} ${shownCurrency}`
+			? formatMoney(shownAmount, shownCurrency)
 			: undefined,
 		...(showOriginal
 			? {
-					"Original amount": `${selectedTransaction?.amount} ${originalCurrency}`,
+					"Original amount": formatMoney(
+						selectedTransaction?.amount ?? 0,
+						originalCurrency ?? shownCurrency
+					),
 			  }
 			: {}),
 		Category: selectedTransaction?.category.split("_").join(" "),
