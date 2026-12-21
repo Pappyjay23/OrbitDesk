@@ -23,36 +23,36 @@ function arrayBufferToBase64(buffer: ArrayBuffer | null): string {
 	return window.btoa(binary);
 }
 
-export async function subscribeToPushNotifications(userId: string) {
-  const registration = await navigator.serviceWorker.ready;
+export async function subscribeToPushNotifications() {
+	const registration = await navigator.serviceWorker.ready;
 
-  let subscription = await registration.pushManager.getSubscription();
+	let subscription = await registration.pushManager.getSubscription();
 
-  if (!subscription) {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") return false;
+	if (!subscription) {
+		const permission = await Notification.requestPermission();
+		if (permission !== "granted") return false;
 
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    });
-  }
+		subscription = await registration.pushManager.subscribe({
+			userVisibleOnly: true,
+			applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+		});
+	}
 
-  console.log("Subscribing to push notifications...");
-  // 🔥 ALWAYS sync subscription to current user
-  await supabase.from("push_subscriptions").upsert(
-	  {
-      user_id: userId,
-      endpoint: subscription.endpoint,
-      p256dh: arrayBufferToBase64(subscription.getKey("p256dh")),
-      auth: arrayBufferToBase64(subscription.getKey("auth")),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "endpoint" } // 👈 IMPORTANT CHANGE
-);
-console.log("Subscribed to push notifications...", subscription);
+	// Sync the subscription to the current user. The SECURITY DEFINER RPC
+	// assigns ownership to auth.uid() and safely reclaims an endpoint that was
+	// previously registered by another account on a shared browser.
+	const { error } = await supabase.rpc("register_push_subscription", {
+		p_endpoint: subscription.endpoint,
+		p_p256dh: arrayBufferToBase64(subscription.getKey("p256dh")),
+		p_auth: arrayBufferToBase64(subscription.getKey("auth")),
+	});
 
-  return true;
+	if (error) {
+		console.error("Failed to store push subscription:", error);
+		return false;
+	}
+
+	return true;
 }
 
 

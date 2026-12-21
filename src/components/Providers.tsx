@@ -29,7 +29,7 @@ const ProvidersInner = ({ children }: { children: React.ReactNode }) => {
 	useEffect(() => {
 		if (!session?.user) return;
 
-		subscribeToPushNotifications(session.user.id);
+		subscribeToPushNotifications();
 	}, [session?.user?.id]);
 
 	if (!isOnline && !session) {
