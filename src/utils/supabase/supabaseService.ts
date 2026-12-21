@@ -1,59 +1,47 @@
-import type { TimeZone } from "@/screens/Dashboard/WorldClock";
+import type { ClockCity } from "@/context/WorldClockContext";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import type { TransactionType } from "@/context/FinanceContext";
 import type { Task } from "@/context/TaskManagerContext";
 import { formatReadableDate, formatReadableTime, parseReadableDateToInput, parseReadableTimeToInput } from "..";
 
-export const syncCityToSupabase = async (city: TimeZone, user: User) => {
+export const syncCityToSupabase = async (city: ClockCity, user: User) => {
 	if (!user) return;
 
-	try {
-		const { data, error } = await supabase.from("cities").upsert(
-			[
-				{
-					user_id: user.id,
-					city: city.city,
-					timezone: city.timezone,
-				},
-			],
+	const { error } = await supabase.from("cities").upsert(
+		[
 			{
-				onConflict: "user_id,timezone",
-			}
-		);
+				user_id: user.id,
+				city: city.city,
+				timezone: city.timezone,
+			},
+		],
+		{
+			onConflict: "user_id,timezone",
+		}
+	);
 
-		if (error) throw error;
-		return data;
-	} catch (err) {
-		console.error("Error syncing city to Supabase:", err);
-	}
+	if (error) throw error;
 };
 
-export const fetchUserCities = async (user: User): Promise<TimeZone[]> => {
+export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 	if (!user) return [];
 
-	try {
-		const { data, error } = await supabase
-			.from("cities")
-			// .select("*") // for selecting all.
-			.select("city, timezone")
-			.eq("user_id", user.id);
+	const { data, error } = await supabase
+		.from("cities")
+		.select("city, timezone, created_at")
+		.eq("user_id", user.id)
+		.order("created_at", { ascending: true });
 
-		if (error) throw error;
+	if (error) throw error;
 
-		return (data || []).map((d) => ({
-			city: d.city,
-			timezone: d.timezone,
-			time: "", // fill dynamically in component
-			ampm: "",
-			date: "",
-			timeOfDay: "day",
+	return (data || [])
+		.filter((d) => Boolean(d.timezone))
+		.map((d) => ({
+			city: d.city ?? "",
+			timezone: d.timezone as string,
 			active: false,
 		}));
-	} catch (err) {
-		console.error("Error fetching user cities:", err);
-		return [];
-	}
 };
 
 export const deleteCityFromSupabase = async ({
@@ -65,17 +53,13 @@ export const deleteCityFromSupabase = async ({
 }) => {
 	if (!user) return;
 
-	try {
-		const { error } = await supabase
-			.from("cities")
-			.delete()
-			.eq("user_id", user.id)
-			.eq("timezone", timezone);
+	const { error } = await supabase
+		.from("cities")
+		.delete()
+		.eq("user_id", user.id)
+		.eq("timezone", timezone);
 
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error deleting city from Supabase:", err);
-	}
+	if (error) throw error;
 };
 
 export const addTransactionToSupabase = async (

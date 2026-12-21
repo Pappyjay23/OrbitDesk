@@ -1,5 +1,6 @@
 import type { TransactionType } from "@/context/FinanceContext";
 import { useEffect, useState } from "react";
+import { getZoneInfo } from "./timezone";
 
 export const formatNumberForDisplay = (value: string): string => {
 	if (!value) return "";
@@ -42,31 +43,17 @@ export const useDebounce = <T>(value: T, delay: number): T => {
 };
 
 export const formatIntlTime = (timezone: string, date: Date): string => {
-	return new Intl.DateTimeFormat("en-US", {
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		hour12: true,
-		timeZone: timezone,
-	}).format(date);
+	const info = getZoneInfo(timezone, date);
+	return `${info.time} ${info.ampm}`;
 };
 
 export const formatIntlDate = (timezone: string, date: Date): string => {
-	return new Intl.DateTimeFormat("en-US", {
-		weekday: "long",
-		month: "long",
-		day: "numeric",
-		year: "numeric",
-		timeZone: timezone,
-	}).format(date);
+	return getZoneInfo(timezone, date).date;
 };
 
 export const formatIntlHourInZone = (timezone: string, date: Date): number => {
-	return +new Intl.DateTimeFormat("en-US", {
-		hour: "2-digit",
-		hour12: false,
-		timeZone: timezone,
-	}).format(date);
+	// hourCycle h23 through getZoneInfo guarantees 0–23 (never "24" at midnight).
+	return getZoneInfo(timezone, date).hour24;
 };
 
 export const formatReadableBalance = (

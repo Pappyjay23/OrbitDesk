@@ -6,7 +6,8 @@ import ViewTaskModal from "@/components/Dashboard/TaskManager/ViewTaskModal";
 import Input from "@/components/ui/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown";
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
-import { formatIntlDate, parseReadableDateToInput, stripTime } from "@/utils";
+import { parseReadableDateToInput, stripTime } from "@/utils";
+import { getViewerTimeZone, getZoneInfo } from "@/utils/timezone";
 import { useEffect } from "react";
 import { MdOutlineArrowOutward } from "react-icons/md";
 import { PiStackPlusFill } from "react-icons/pi";
@@ -111,11 +112,7 @@ const TaskManagerScreen = () => {
 	};
 
 	const getTodayDate = () => {
-		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const now = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
-		const date = formatIntlDate(tz, now);
-
-		return date;
+		return getZoneInfo(getViewerTimeZone(), new Date()).date;
 	};
 
 	return (

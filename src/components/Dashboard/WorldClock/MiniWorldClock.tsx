@@ -1,8 +1,7 @@
 import Skeleton from "@/components/ui/Skeleton";
 import { UseWorldClock } from "@/context/WorldClockContext";
-import { FiSun } from "react-icons/fi";
+import { FiBriefcase, FiCoffee } from "react-icons/fi";
 import { IoIosArrowRoundForward } from "react-icons/io";
-import { MdOutlineModeNight } from "react-icons/md";
 import { Link } from "react-router-dom";
 
 const MiniWorldClock = () => {
@@ -24,6 +23,11 @@ const MiniWorldClock = () => {
 					<h1 className='font-bold text-base md:text-[1.2rem]'>
 						{currentRegion?.date ?? ""}
 					</h1>
+					{currentRegion && (
+						<p className='text-xs text-foreground/70'>
+							{currentRegion.offsetLabel} · {currentRegion.relativeToUser}
+						</p>
+					)}
 				</div>
 				<div className='flex items-center gap-2'>
 					<h1 className='font-black text-[3.2rem] md:text-[4rem] leading-none'>
@@ -34,17 +38,17 @@ const MiniWorldClock = () => {
 					</span>
 				</div>
 			</div>
-			{timeZones.slice(1, 3).map((zone, index) => (
+			{timeZones.slice(1, 3).map((zone) => (
 				<div
-					key={index}
+					key={zone.timezone}
 					className={`p-4 pt-6 border border-foreground/20 border-foreground-20 rounded-lg flex flex-col gap-5 cursor-default relative w-full md:w-fit ${
 						zone.active
 							? "bg-foreground text-background font-bold"
 							: "font-medium"
 					}`}>
 					<div className='flex justify-between items-center gap-5 text-xs md:text-sm'>
-						<h3 className='break-all'>{zone.city}</h3>
-						<p>{zone.timezone}</p>
+						<h3 className='break-words'>{zone.city}</h3>
+						<p className='text-xs opacity-70'>{zone.offsetLabel}</p>
 					</div>
 					{zone.time ? (
 						<>
@@ -55,21 +59,26 @@ const MiniWorldClock = () => {
 								<span className='text-sm md:text-lg mb-1'>{zone.ampm}</span>
 							</div>
 							<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
-								<span>{zone.date}</span>
+								<span title={zone.date}>
+									{zone.weekdayShort}, {zone.dateShort}
+								</span>
 								<span className='flex items-center gap-1'>
-									{zone.timeOfDay === "day" ? (
+									{zone.isWorkingHours ? (
 										<>
-											<FiSun />
-											<span className='capitalize'>{zone.timeOfDay}</span>
+											<FiBriefcase />
+											<span>Working hours</span>
 										</>
 									) : (
 										<>
-											<MdOutlineModeNight className='rotate-45' />
-											<span className='capitalize'>{zone.timeOfDay}</span>
+											<FiCoffee />
+											<span>Off hours</span>
 										</>
 									)}
 								</span>
 							</div>
+							<p className='text-xs opacity-70 text-center'>
+								{zone.relativeToUser}
+							</p>
 						</>
 					) : (
 						<Skeleton />

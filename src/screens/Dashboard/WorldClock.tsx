@@ -5,20 +5,10 @@ import { UseTheme } from "@/context/ThemeContext";
 import { UseWorldClock } from "@/context/WorldClockContext";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useState } from "react";
-import { FiSun } from "react-icons/fi";
+import { FiBriefcase, FiCoffee, FiRefreshCw } from "react-icons/fi";
 import { HiOutlinePlusCircle } from "react-icons/hi";
-import { MdDeleteOutline, MdOutlineModeNight } from "react-icons/md";
+import { MdDeleteOutline } from "react-icons/md";
 import { toast } from "sonner";
-
-export type TimeZone = {
-	city: string;
-	timezone: string;
-	time: string;
-	ampm: string;
-	timeOfDay: string;
-	active: boolean;
-	date: string;
-};
 
 const WorldClockScreen = () => {
 	const { isOnline } = useNetworkStatus();
@@ -29,10 +19,34 @@ const WorldClockScreen = () => {
 	const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 	const [cityToBeDeleted, setCityToBeDeleted] = useState("");
 
-	const { currentRegion, timeZones, handleAddCity, handleDeleteCity } =
-		UseWorldClock();
+	const {
+		currentRegion,
+		timeZones,
+		isLoading,
+		error,
+		loadTimeZones,
+		handleAddCity,
+		handleDeleteCity,
+	} = UseWorldClock();
 
-	if (timeZones.length === 0) return <LoadingScreen />;
+	if (isLoading && timeZones.length === 0) return <LoadingScreen />;
+
+	if (timeZones.length === 0) {
+		return (
+			<div className='flex flex-col items-center justify-center gap-4 h-full text-center'>
+				<p className='font-bold text-lg'>World clock unavailable</p>
+				<p className='text-sm text-foreground/70'>
+					{error ?? "We couldn't load your cities right now."}
+				</p>
+				<button
+					onClick={() => void loadTimeZones()}
+					className='flex items-center gap-2 text-sm font-medium cursor-pointer bg-black text-white border-foreground border p-3 rounded-full active:scale-95 transition-all'>
+					<FiRefreshCw />
+					<span>Try again</span>
+				</button>
+			</div>
+		);
+	}
 
 	return (
 		<div className='pr-4 h-full'>
@@ -54,9 +68,16 @@ const WorldClockScreen = () => {
 				<div className='flex flex-col md:flex-row justify-between md:items-center gap-3 mt-2'>
 					<div className='flex flex-col'>
 						<p className='font-bold text-xs md:text-sm'>Current City.</p>
-						<h1 className='font-bold text-[1.5rem] xl:text-[2rem]'>
-							{currentRegion?.city ?? ""}
-						</h1>
+						<div className='flex flex-wrap items-baseline gap-2'>
+							<h1 className='font-bold text-[1.5rem] xl:text-[2rem]'>
+								{currentRegion?.city ?? ""}
+							</h1>
+							{currentRegion && (
+								<span className='text-xs md:text-sm font-medium text-foreground/70'>
+									{currentRegion.offsetLabel} · {currentRegion.relativeToUser}
+								</span>
+							)}
+						</div>
 					</div>
 					<button
 						onClick={() => {
@@ -75,11 +96,23 @@ const WorldClockScreen = () => {
 				</div>
 			</div>
 
+			{error && (
+				<div className='mb-4 flex items-center justify-between gap-3 rounded-lg border border-foreground/20 px-3 py-2 text-xs'>
+					<span>{error}</span>
+					<button
+						onClick={() => void loadTimeZones()}
+						className='flex items-center gap-1 font-semibold cursor-pointer shrink-0'>
+						<FiRefreshCw />
+						Retry
+					</button>
+				</div>
+			)}
+
 			{/* Timezone Cards */}
 			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'>
-				{timeZones.map((zone, index) => (
+				{timeZones.map((zone) => (
 					<div
-						key={index}
+						key={zone.timezone}
 						className={`p-4 pt-6 border border-foreground/25 border-foreground-25 rounded-lg flex flex-col gap-3 cursor-default relative ${
 							zone.active
 								? "bg-foreground text-background font-bold"
@@ -89,21 +122,22 @@ const WorldClockScreen = () => {
 								? "shadow-[inset_0_2px_10px_rgba(255,255,255,0.10),0_2px_8px_rgba(0,0,0,0.16)]"
 								: "shadow-lg"
 						}`}>
-						{index !== 0 && (
+						{!zone.active && (
 							<div className=' absolute top-3 right-4 flex justify-end text-[1.3rem]'>
-								<span
-									className='active:scale-90 transition-all duration-500 ease-in-out'
+								<button
+									aria-label={`Remove ${zone.city}`}
+									className='active:scale-90 transition-all duration-500 ease-in-out cursor-pointer'
 									onClick={() => {
 										setIsDeleteModalOpen(true);
 										setCityToBeDeleted(zone.timezone);
 									}}>
 									<MdDeleteOutline className='cursor-pointer text-red-500' />
-								</span>
+								</button>
 							</div>
 						)}
 						<div className='flex justify-between items-center gap-5 text-sm min-h-[50px]'>
-							<h3 className='break-all'>{zone.city}</h3>
-							<p>{zone.timezone}</p>
+							<h3 className='break-words'>{zone.city}</h3>
+							<p className='text-xs opacity-70 text-right'>{zone.timezone}</p>
 						</div>
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
@@ -114,20 +148,33 @@ const WorldClockScreen = () => {
 						</div>
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
-							<span>{zone.date}</span>
-							<span className='flex items-center gap-1'>
-								{zone.timeOfDay === "day" ? (
+							<span title={zone.date}>
+								{zone.weekdayShort}, {zone.dateShort}
+							</span>
+							<span
+								className='flex items-center gap-1'
+								title={
+									zone.isWorkingHours
+										? "Local time is between 09:00 and 17:00"
+										: "Local time is outside 09:00–17:00"
+								}>
+								{zone.isWorkingHours ? (
 									<>
-										<FiSun />
-										<span className='capitalize'>{zone.timeOfDay}</span>
+										<FiBriefcase />
+										<span>Working hours</span>
 									</>
 								) : (
 									<>
-										<MdOutlineModeNight className='rotate-45' />
-										<span className='capitalize'>{zone.timeOfDay}</span>
+										<FiCoffee />
+										<span>Off hours</span>
 									</>
 								)}
 							</span>
+						</div>
+
+						<div className='flex justify-between items-center gap-3 text-xs opacity-70'>
+							<span>{zone.offsetLabel}</span>
+							<span>{zone.relativeToUser}</span>
 						</div>
 					</div>
 				))}
@@ -137,6 +184,7 @@ const WorldClockScreen = () => {
 				isOpen={isModalOpen}
 				onClose={() => setIsModalOpen(false)}
 				onAddCity={handleAddCity}
+				existingTimezones={timeZones.map((zone) => zone.timezone)}
 			/>
 			<DeleteCityModal
 				isOpen={isDeleteModalOpen}
