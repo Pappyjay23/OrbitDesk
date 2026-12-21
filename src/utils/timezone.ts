@@ -29,7 +29,7 @@ export type ZoneInfo = {
 	minute: number;
 	/** Minutes east of UTC (e.g. Lagos = +60, New York = -300) */
 	offsetMinutes: number;
-	/** e.g. "GMT+1", "GMT-5", "GMT+5:30", "GMT" */
+	/** e.g. "GMT+0", "GMT+1", "GMT-5", "GMT+5:30" */
 	offsetLabel: string;
 	/** e.g. "3h ahead of you", "Same time as you" */
 	relativeToUser: string;
@@ -202,7 +202,7 @@ export const getTimeZoneOffsetMinutes = (
 };
 
 export const formatOffsetLabel = (offsetMinutes: number): string => {
-	if (offsetMinutes === 0) return "GMT";
+	if (offsetMinutes === 0) return "GMT+0";
 	const sign = offsetMinutes > 0 ? "+" : "-";
 	const abs = Math.abs(offsetMinutes);
 	const hours = Math.floor(abs / 60);

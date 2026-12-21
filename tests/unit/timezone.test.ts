@@ -71,7 +71,7 @@ describe("offsets", () => {
 	});
 
 	it("formats offset labels", () => {
-		expect(formatOffsetLabel(0)).toBe("GMT");
+		expect(formatOffsetLabel(0)).toBe("GMT+0");
 		expect(formatOffsetLabel(60)).toBe("GMT+1");
 		expect(formatOffsetLabel(-300)).toBe("GMT-5");
 		expect(formatOffsetLabel(330)).toBe("GMT+5:30");
@@ -90,7 +90,7 @@ describe("offsets", () => {
 		const londonWinter = getZoneInfo("Europe/London", winter, "UTC");
 		const londonSummer = getZoneInfo("Europe/London", summer, "UTC");
 		expect(londonWinter.time24h).toBe("12:00");
-		expect(londonWinter.offsetLabel).toBe("GMT");
+		expect(londonWinter.offsetLabel).toBe("GMT+0");
 		expect(londonSummer.time24h).toBe("13:00");
 		expect(londonSummer.offsetLabel).toBe("GMT+1");
 	});
