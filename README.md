@@ -184,9 +184,10 @@ npm run preview   # serve the production build
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
 | `npm test` | Vitest unit suite (51 tests: timezone, dates, tasks, currency, ClockTime) |
 | `npm run test:watch` | Vitest watch mode |
+| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (4 tests: auth guard, one-click demo, fixed-slot clock stability, sidebar overlay/pin). Set `PLAYWRIGHT_CHANNEL=chrome` to reuse installed Chrome locally. |
 | `npm run preview` | Preview built app |
 
-CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`.
+CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
 
 ## 📁 Project structure
 
@@ -205,7 +206,6 @@ tests/unit/                            Vitest suites
 
 ## 🗺 Roadmap / known limitations
 
-- Playwright smoke suite (including a clock bounding-box regression test) wired into CI
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
 - Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state

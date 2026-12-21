@@ -1,0 +1,113 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/**
+ * Smoke suite for OrbitDesk. Runs against the built app (`npm run preview`)
+ * and signs into the seeded public demo account (supabase/seed.sql).
+ */
+
+async function dismissNotificationPrompt(page: Page) {
+	const close = page.locator("div.fixed.inset-0.z-\\[999\\] button").first();
+	try {
+		if (await close.isVisible({ timeout: 1500 })) {
+			await close.click({ force: true });
+			await page.waitForTimeout(500);
+		}
+	} catch {
+		// Prompt did not appear (permission already granted/not shown).
+	}
+}
+
+async function enterDemo(page: Page) {
+	await page.goto("/landing");
+	await page.getByRole("button", { name: /Try the live demo/i }).click();
+	await page.waitForURL("**/dashboard", { timeout: 30_000 });
+	await expect(page.getByText(/Welcome back, Demo/i)).toBeVisible({
+		timeout: 15_000,
+	});
+	await dismissNotificationPrompt(page);
+}
+
+test.describe("OrbitDesk smoke", () => {
+	test("auth guard redirects logged-out visitors to login", async ({ page }) => {
+		await page.goto("/dashboard");
+		await expect(page).toHaveURL(/\/login$/);
+	});
+
+	test("one-click demo opens the seeded dashboard", async ({ page }) => {
+		await enterDemo(page);
+		await expect(page.getByText(/Demo workspace/i)).toBeVisible();
+		await expect(page.getByText("Current City:")).toBeVisible();
+		await expect(
+			page.getByRole("link", { name: "World Clock" })
+		).toBeVisible();
+	});
+
+	test("clock digits use equal fixed-width slots and the card stays put while ticking", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		const clock = page.locator("h1:has([data-digit])").first();
+		await expect(clock).toBeVisible();
+
+		const widths = await clock
+			.locator("[data-digit]")
+			.evaluateAll((els) =>
+				els.map((el) => el.getBoundingClientRect().width)
+			);
+		expect(widths.length).toBeGreaterThanOrEqual(6);
+		for (const width of widths) {
+			expect(Math.abs(width - widths[0])).toBeLessThan(0.75);
+		}
+
+		const before = await clock.boundingBox();
+		await page.waitForTimeout(2200);
+		const after = await clock.boundingBox();
+		expect(before).not.toBeNull();
+		expect(after).not.toBeNull();
+		expect(Math.abs(after!.x - before!.x)).toBeLessThan(0.75);
+		expect(Math.abs(after!.width - before!.width)).toBeLessThan(0.75);
+	});
+
+	test("sidebar overlay closes after a nav click, and the pin toggle persists", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		const panel = page.locator("aside.group\\/sidebar > div").first();
+		await expect(panel).toBeVisible();
+
+		const collapsed = await panel.boundingBox();
+		expect(collapsed).not.toBeNull();
+		expect(collapsed!.width).toBeCloseTo(88, 0);
+
+		await page.getByRole("link", { name: "World Clock" }).hover();
+		await page.waitForTimeout(350);
+		const hovered = await panel.boundingBox();
+		expect(hovered!.width).toBeCloseTo(216, 0);
+
+		await page.getByRole("link", { name: "World Clock" }).click();
+		await page.waitForURL("**/dashboard/world-clock");
+		await page.mouse.move(900, 500);
+		await page.waitForTimeout(350);
+		const afterLeave = await panel.boundingBox();
+		expect(afterLeave!.width).toBeCloseTo(88, 0);
+
+		await page.getByRole("button", { name: "Pin sidebar open" }).click();
+		await page.waitForTimeout(350);
+		const pinned = await panel.boundingBox();
+		expect(pinned!.width).toBeCloseTo(216, 0);
+
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.waitForTimeout(350);
+		const afterReload = await panel.boundingBox();
+		expect(afterReload!.width).toBeCloseTo(216, 0);
+
+		await page.getByRole("button", { name: "Collapse sidebar" }).click();
+		// The pointer is still over the rail, so hover keeps the overlay open
+		// until it leaves; moving away should settle it back to 88px.
+		await page.mouse.move(900, 500);
+		await page.waitForTimeout(350);
+		const unpinned = await panel.boundingBox();
+		expect(unpinned!.width).toBeCloseTo(88, 0);
+	});
+});
