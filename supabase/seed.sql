@@ -101,5 +101,13 @@ begin
 		(gen_random_uuid(), demo_id, 'Prepare invoice for October', 'Include the extra landing page work.',
 			(current_date - 3), time '17:00', 'High', 'Work', 'Acme Corp', 'Mobile app',
 			true, false, (current_date - 3 + time '17:00') at time zone 'Africa/Lagos', 'Africa/Lagos',
-			(current_date - 3 + time '17:00') at time zone 'Africa/Lagos');
+			(current_date - 3 + time '17:00') at time zone 'Africa/Lagos'),
+		(gen_random_uuid(), demo_id, 'Review landing page copy', 'Tighten the hero headline and CTA text.',
+			current_date, time '18:00', 'Medium', 'Personal', null, null,
+			false, false, (current_date + time '18:00') at time zone 'Africa/Lagos', 'Africa/Lagos',
+			(current_date + time '18:00') at time zone 'Africa/Lagos'),
+		(gen_random_uuid(), demo_id, 'Client check-in call', 'Quick sync on project milestones.',
+			current_date, time '20:30', 'High', 'Work', 'Acme Corp', 'Mobile app',
+			false, false, (current_date + time '20:30') at time zone 'Africa/Lagos', 'Africa/Lagos',
+			(current_date + time '20:30') at time zone 'Africa/Lagos');
 end $$;
