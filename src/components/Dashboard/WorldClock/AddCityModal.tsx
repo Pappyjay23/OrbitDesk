@@ -97,7 +97,7 @@ const AddCityModal = ({
 						: `Showing ${Math.min(MAX_RESULTS, zoneOptions.length)} of ${zoneOptions.length} timezones — type to narrow down`}
 				</p>
 
-				<div className='max-h-60 overflow-y-auto space-y-2 scrollbar-thin scrollbar-thumb-foreground/30'>
+				<div className='max-h-60 overflow-y-auto space-y-2'>
 					{filtered.length > 0 ? (
 						filtered.map((option) => {
 							const alreadyAdded = existingSet.has(option.timezone);

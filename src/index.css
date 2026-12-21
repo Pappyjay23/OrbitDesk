@@ -123,7 +123,19 @@ body {
 
 ::-webkit-scrollbar {
 	width: 5px;
-	height: 8px;
+	height: 5px;
+}
+
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+/* Firefox (browsers without ::-webkit-scrollbar) — thin on both axes too */
+@supports not selector(::-webkit-scrollbar) {
+	html {
+		scrollbar-width: thin;
+		scrollbar-color: rgb(var(--foreground)) rgba(255, 255, 255, 0.05);
+	}
 }
 
 ::-webkit-scrollbar-track {
