@@ -21,7 +21,7 @@ const MiniWorldClock = () => {
 					</h1>
 					{currentRegion && (
 						<p className='text-xs text-foreground/70'>
-							{currentRegion.offsetLabel} · {currentRegion.relativeToUser}
+							{currentRegion.offsetLabel} · Your current time
 						</p>
 					)}
 				</div>

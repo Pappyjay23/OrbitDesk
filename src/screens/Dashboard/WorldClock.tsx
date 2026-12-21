@@ -77,7 +77,7 @@ const WorldClockScreen = () => {
 							</h1>
 							{currentRegion && (
 								<span className='text-xs md:text-sm font-medium text-foreground/70'>
-									{currentRegion.offsetLabel} · {currentRegion.relativeToUser}
+									{currentRegion.offsetLabel} · Your current time
 								</span>
 							)}
 						</div>
