@@ -9,8 +9,10 @@ export default defineConfig({
 	use: {
 		baseURL: "http://localhost:4173",
 		trace: "retain-on-failure",
-		// Local Windows machines can reuse installed Chrome via PLAYWRIGHT_CHANNEL=chrome
-		channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+		// Works out of the box with installed Google Chrome. Override with
+		// PLAYWRIGHT_CHANNEL=msedge, or PLAYWRIGHT_CHANNEL=chromium after
+		// `npx playwright install chromium` (what CI does).
+		channel: process.env.PLAYWRIGHT_CHANNEL || "chrome",
 	},
 	projects: [
 		{

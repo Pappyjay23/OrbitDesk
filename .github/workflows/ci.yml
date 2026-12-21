@@ -64,3 +64,5 @@ jobs:
 
       - name: Playwright smoke suite
         run: npm run test:e2e
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
