@@ -45,9 +45,7 @@ const MiniWorldClock = () => {
 					}`}>
 					<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
 						<h3 className='break-words'>{zone.city}</h3>
-						<p className='text-xs font-semibold opacity-80 whitespace-nowrap'>
-							{zone.offsetLabel}
-						</p>
+						<p className='text-xs opacity-70'>{zone.offsetLabel}</p>
 					</div>
 					{zone.time ? (
 						<>
