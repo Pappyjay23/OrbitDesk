@@ -57,13 +57,15 @@ const WorldClockScreen = () => {
 					{currentRegion?.date ?? ""}
 				</h1>
 
-				<div className='flex items-center justify-center gap-2 whitespace-nowrap'>
-					<h1 className='font-black text-[16vw] md:text-[17vw] leading-none'>
-						<ClockTime value={currentRegion?.time ?? ""} />
-					</h1>
-					<span className='inline-block min-w-[1.5em] text-xs md:text-[1.5rem] xl:text-[3rem] font-black'>
-						{currentRegion?.ampm ?? ""}
-					</span>
+				<div className='clock-container'>
+					<div className='flex items-center justify-center gap-1 md:gap-2 whitespace-nowrap'>
+						<h1 className='clock-display font-black leading-none'>
+							<ClockTime value={currentRegion?.time ?? ""} />
+						</h1>
+						<span className='clock-ampm inline-block shrink-0 min-w-[1.5em] font-black'>
+							{currentRegion?.ampm ?? ""}
+						</span>
+					</div>
 				</div>
 
 				<div className='flex flex-col md:flex-row justify-between md:items-center gap-3 mt-2'>
@@ -143,7 +145,7 @@ const WorldClockScreen = () => {
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
 							<div className='flex items-end gap-1 whitespace-nowrap'>
-								<h3 className='text-[3rem] leading-none'>
+								<h3 className='text-[2.5rem] md:text-[3rem] lg:text-[2.25rem] xl:text-[2.5rem] 2xl:text-[3rem] leading-none'>
 									<ClockTime value={zone.time} />
 								</h3>
 								<span className='inline-block min-w-[1.6em] text-lg font-semibold mb-1'>

@@ -76,6 +76,47 @@ body {
 	font-family: var(--font-satoshi);
 }
 
+/* ===== WORLD CLOCK HEADER =====
+   ClockTime renders digits in fixed 1ch slots, so the header is wider than
+   proportional text. Size it from its own container width so clock + AM/PM
+   always fit, with a proportional vw fallback for older browsers. */
+.clock-container {
+	container-type: inline-size;
+	width: 100%;
+}
+.clock-display {
+	font-size: 13vw;
+}
+.clock-ampm {
+	font-size: 0.75rem;
+}
+@media (min-width: 768px) {
+	.clock-display {
+		font-size: 13.6vw;
+	}
+	.clock-ampm {
+		font-size: 1.5rem;
+	}
+}
+@media (min-width: 1280px) {
+	.clock-ampm {
+		font-size: 3rem;
+	}
+}
+@supports (font-size: 1cqw) {
+	.clock-display {
+		font-size: 16cqw;
+	}
+	.clock-ampm {
+		font-size: clamp(0.75rem, 2.6cqw, 3rem);
+	}
+	@media (min-width: 768px) {
+		.clock-display {
+			font-size: 17cqw;
+		}
+	}
+}
+
 .rotate-smooth {
 	transition: transform 0.3s ease-out;
 }

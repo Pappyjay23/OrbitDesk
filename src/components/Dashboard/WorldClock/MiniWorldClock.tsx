@@ -50,7 +50,7 @@ const MiniWorldClock = () => {
 					{zone.time ? (
 						<>
 							<div className='flex justify-center items-end gap-1 font-bold whitespace-nowrap'>
-								<h3 className='text-[2.5rem] md:text-[3rem] leading-none'>
+								<h3 className='text-[2.5rem] leading-none'>
 									<ClockTime value={zone.time} />
 								</h3>
 								<span className='inline-block min-w-[1.6em] text-sm md:text-lg mb-1'>
