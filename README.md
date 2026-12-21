@@ -2,13 +2,29 @@
 
 **Your command center for global work.**
 
-[![CI](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml)
+[![CI](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml/badge.svg?branch=upgrade/p0-correctness)](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml)
 
 OrbitDesk is a cross-border work dashboard for people who live across time zones and currencies. It brings world clocks, timezone-aware task reminders with web push, a multi-currency finance tracker, live FX/crypto conversion, and a personal focus space into one offline-first Progressive Web App.
 
-## 📸 Snapshot
+## 📸 Snapshots
 
-<img width="1920" height="1080" alt="OrbitDesk dashboard screenshot" src="https://github.com/user-attachments/assets/b2600be2-8350-46ca-98b3-98a32be26f89" />
+![OrbitDesk dashboard — dark theme](docs/screenshots/dashboard-dark.jpg)
+
+| World Clock | Finance Tracker |
+| --- | --- |
+| ![World Clock](docs/screenshots/world-clock.jpg) | ![Finance Tracker](docs/screenshots/finance.jpg) |
+
+| Task Manager | Currency Converter | Landing |
+| --- | --- | --- |
+| ![Task Manager](docs/screenshots/tasks.jpg) | ![Currency Converter](docs/screenshots/currency.jpg) | ![Landing page](docs/screenshots/landing.jpg) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile-dashboard.jpg" width="260" alt="OrbitDesk dashboard on mobile" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-landing.jpg" width="260" alt="OrbitDesk landing page on mobile" />
+</p>
+
+> Screenshots captured from the running app in dark mode, signed in through the one-click **Try the live demo** flow.
 
 ## ✨ Features
 
@@ -188,12 +204,12 @@ tests/unit/                            Vitest suites
 
 ## 🗺 Roadmap / known limitations
 
-- Squashed baseline migration + `seed.sql` + one-click demo account (no sign-up required to explore)
+- Squashed baseline migration so `supabase db reset` bootstraps a fresh database from zero
 - Playwright smoke suite (including a clock bounding-box regression test) wired into CI
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
 - Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state
-- Workspace: CSS grid refinements, command palette, focus mode, data export (ZIP of JSON + CSV)
+- Focus mode (task focus timer + music), timezone overlap/meeting planner, command palette, ZIP data export
 
 ## ✍ Credits
 
