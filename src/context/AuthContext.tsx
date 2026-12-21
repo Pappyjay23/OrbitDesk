@@ -203,9 +203,17 @@ export const AuthContextProvider = ({
 				(identity) => identity.provider === provider
 			);
 
-			// Fallback: if no provider match, use the first identity
-			const userData =
-				identity?.identity_data || session.user.identities?.[0]?.identity_data;
+			// Prefer the identity's data but always layer the user's metadata on top
+			// (first_name, last_name, full_name, avatar_url). Email signups and the
+			// seeded demo account keep their names there, so profile UI always renders.
+			const identityData =
+				identity?.identity_data ??
+				session.user.identities?.[0]?.identity_data ??
+				{};
+			const userData = {
+				...identityData,
+				...session.user.user_metadata,
+			};
 			setUser(userData);
 		};
 

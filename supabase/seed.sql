@@ -43,7 +43,10 @@ begin
 	)
 	values (
 		demo_id::text, demo_id,
-		jsonb_build_object('sub', demo_id::text, 'email', demo_email, 'email_verified', true),
+		jsonb_build_object(
+			'sub', demo_id::text, 'email', demo_email, 'email_verified', true,
+			'first_name', 'Demo', 'last_name', 'User', 'full_name', 'Demo User', 'name', 'Demo User'
+		),
 		'email', now(), now(), now()
 	)
 	on conflict do nothing;
