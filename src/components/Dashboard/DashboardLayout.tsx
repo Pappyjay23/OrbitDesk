@@ -3,7 +3,7 @@ import { UseTheme } from "@/context/ThemeContext";
 import { navItems } from "@/data/Navbar";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useEffect, useRef, useState } from "react";
-import { FiMenu, FiX } from "react-icons/fi";
+import { FiChevronsLeft, FiChevronsRight, FiMenu, FiX } from "react-icons/fi";
 import {
 	IoArrowUndoOutline,
 	IoCloudDoneOutline,
@@ -27,8 +27,43 @@ const DashboardLayout = () => {
 	const [showMusicPlayerModal, setShowMusicPlayerModal] = useState(false);
 	const [showBackOnline, setShowBackOnline] = useState(false);
 	const wasOffline = useRef(false);
+	const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
+		try {
+			return localStorage.getItem("orbitdesk_sidebar_pinned") === "true";
+		} catch {
+			return false;
+		}
+	});
 
 	const fullName = user?.full_name;
+
+	useEffect(() => {
+		try {
+			localStorage.setItem(
+				"orbitdesk_sidebar_pinned",
+				String(sidebarPinned)
+			);
+		} catch (error) {
+			console.error("Failed to persist sidebar preference:", error);
+		}
+	}, [sidebarPinned]);
+
+	useEffect(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setSidebarPinned(false);
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, []);
+
+	// Unpinned: hover/keyboard focus temporarily overlays the expanded panel.
+	// Pinned: the rail widens and pushes main once (no hover overlay needed).
+	const sidebarLabelVisibility = sidebarPinned
+		? "opacity-100"
+		: "opacity-0 group-hover/sidebar:opacity-100 group-has-[a:focus-visible]/sidebar:opacity-100";
+	const sidebarItemWidth = sidebarPinned
+		? "w-full"
+		: "w-14 group-hover/sidebar:w-full group-has-[a:focus-visible]/sidebar:w-full";
 
 	const isActive = (path: string) =>
 		path === "/dashboard"
@@ -50,11 +85,20 @@ const DashboardLayout = () => {
 
 	return (
 		<div className='h-svh flex'>
-			{/* Sidebar — fixed 88px rail; the expanded 216px panel overlays content on
-			    hover/focus so the dashboard never reflows. Inner content is laid out at
-			    a constant 216px width; only the panel width animates (200ms). */}
-			<aside className='group/sidebar relative hidden lg:block w-22 shrink-0 h-svh z-40'>
-				<div className='absolute left-0 top-0 bottom-0 w-22 group-hover/sidebar:w-54 group-focus-within/sidebar:w-54 overflow-hidden bg-background border-r border-foreground/10 h-svh transition-[width] duration-200 ease-out group-hover/sidebar:shadow-2xl group-focus-within/sidebar:shadow-2xl'>
+			{/* Sidebar — fixed 88px rail; unpinned hover/keyboard-focus overlays the
+			    216px panel (no dashboard reflow). Keyboard focus only expands for
+			    link focus (a:focus-visible), so mouse clicks never hold it open.
+			    The bottom toggle pins it open, widening the rail and pushing main. */}
+			<aside
+				className={`group/sidebar relative hidden lg:block shrink-0 h-svh z-40 transition-[width] duration-200 ease-out ${
+					sidebarPinned ? "w-54" : "w-22"
+				}`}>
+				<div
+					className={`absolute left-0 top-0 bottom-0 overflow-hidden bg-background border-r border-foreground/10 h-svh transition-[width] duration-200 ease-out ${
+						sidebarPinned
+							? "w-full"
+							: "w-22 group-hover/sidebar:w-54 group-has-[a:focus-visible]/sidebar:w-54 group-hover/sidebar:shadow-2xl group-has-[a:focus-visible]/sidebar:shadow-2xl"
+					}`}>
 					<div className='w-54 h-full flex flex-col p-4'>
 						<Link
 							to='/dashboard'
@@ -66,7 +110,8 @@ const DashboardLayout = () => {
 									isDarkTheme ? "border-foreground" : "border-gray-400"
 								}`}
 							/>
-							<span className='font-bold text-sm whitespace-nowrap opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+							<span
+								className={`font-bold text-sm whitespace-nowrap transition-opacity duration-150 ${sidebarLabelVisibility}`}>
 								OrbitDesk
 							</span>
 						</Link>
@@ -77,7 +122,7 @@ const DashboardLayout = () => {
 									key={item.path}
 									to={item.path}
 									aria-label={item.label}
-									className={`flex items-center gap-3 w-14 group-hover/sidebar:w-full group-focus-within/sidebar:w-full pl-4 pr-2 py-2 rounded-md overflow-hidden transition-[width,background-color,color] duration-200 ease-out ${
+									className={`flex items-center gap-3 ${sidebarItemWidth} pl-4 pr-2 py-2 rounded-md overflow-hidden transition-[width,background-color,color] duration-200 ease-out ${
 										isActive(item.path)
 											? "bg-foreground text-background"
 											: "hover:bg-foreground/10"
@@ -85,7 +130,8 @@ const DashboardLayout = () => {
 									<span className='w-6 flex items-center justify-center shrink-0'>
 										{item.icon}
 									</span>
-									<span className='text-sm whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+									<span
+										className={`text-sm whitespace-nowrap truncate transition-opacity duration-150 ${sidebarLabelVisibility}`}>
 										{item.label}
 									</span>
 								</Link>
@@ -93,22 +139,42 @@ const DashboardLayout = () => {
 						</nav>
 
 						<div className='mt-auto w-full flex flex-col gap-3'>
+							<button
+								type='button'
+								onClick={() => setSidebarPinned((prev) => !prev)}
+								aria-expanded={sidebarPinned}
+								aria-label={sidebarPinned ? "Collapse sidebar" : "Pin sidebar open"}
+								className={`${sidebarItemWidth} active:scale-95 flex items-center gap-3 pl-4 pr-2 py-2 rounded-md cursor-pointer overflow-hidden text-foreground/75 hover:text-foreground hover:bg-foreground/10 transition-[width,background-color,color] duration-200 ease-out`}>
+								<span className='w-6 flex items-center justify-center shrink-0'>
+									{sidebarPinned ? (
+										<FiChevronsLeft size={18} />
+									) : (
+										<FiChevronsRight size={18} />
+									)}
+								</span>
+								<span
+									className={`text-sm whitespace-nowrap truncate transition-opacity duration-150 ${sidebarLabelVisibility}`}>
+									{sidebarPinned ? "Collapse" : "Pin open"}
+								</span>
+							</button>
 							<div className='flex items-center gap-2 w-full pl-3 overflow-hidden'>
 								<div className='shrink-0'>
 									<Avatar />
 								</div>
-								<span className='text-sm font-medium whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+								<span
+									className={`text-sm font-medium whitespace-nowrap truncate transition-opacity duration-150 ${sidebarLabelVisibility}`}>
 									{fullName}
 								</span>
 							</div>
 							<button
 								onClick={() => signOut()}
 								aria-label='Sign out'
-								className='w-14 group-hover/sidebar:w-full group-focus-within/sidebar:w-full active:scale-95 flex items-center gap-3 pl-4 pr-2 py-2 text-sm text-white bg-destructive rounded-md cursor-pointer overflow-hidden transition-[width,background-color] duration-200 ease-out'>
+								className={`${sidebarItemWidth} active:scale-95 flex items-center gap-3 pl-4 pr-2 py-2 text-sm text-white bg-destructive rounded-md cursor-pointer overflow-hidden transition-[width,background-color] duration-200 ease-out`}>
 								<span className='w-6 flex items-center justify-center shrink-0'>
 									<IoArrowUndoOutline />
 								</span>
-								<span className='whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+								<span
+									className={`whitespace-nowrap truncate transition-opacity duration-150 ${sidebarLabelVisibility}`}>
 									Sign Out
 								</span>
 							</button>
