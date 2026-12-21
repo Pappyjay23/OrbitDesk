@@ -138,9 +138,14 @@ const WorldClockScreen = () => {
 								</button>
 							</div>
 						)}
-						<div className='flex justify-between items-center gap-5 text-sm min-h-[50px]'>
+						<div className='flex justify-between items-start gap-3 text-sm min-h-[50px]'>
 							<h3 className='break-words'>{zone.city}</h3>
-							<p className='text-xs opacity-70 text-right'>{zone.timezone}</p>
+							<div className='text-right shrink-0 pr-5'>
+								<p className='text-xs font-semibold whitespace-nowrap'>
+									{zone.offsetLabel}
+								</p>
+								<p className='text-[10px] opacity-60'>{zone.timezone}</p>
+							</div>
 						</div>
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
@@ -180,7 +185,7 @@ const WorldClockScreen = () => {
 						</div>
 
 						<div className='flex justify-between items-center gap-3 text-xs opacity-70'>
-							<span>{zone.offsetLabel}</span>
+							<span>Local time</span>
 							<span>{zone.relativeToUser}</span>
 						</div>
 					</div>
