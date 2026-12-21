@@ -39,6 +39,7 @@ describe("getZoneInfo — regression: no double conversion", () => {
 		expect(info.date).toBe("Monday, December 21, 2026");
 		expect(info.weekdayShort).toBe("Mon");
 		expect(info.dateShort).toBe("Dec 21");
+		expect(info.isoDate).toBe("2026-12-21");
 	});
 
 	it("returns local hour 0–23 and handles midnight as 12:00 AM (never hour 24)", () => {

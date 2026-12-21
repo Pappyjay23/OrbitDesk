@@ -20,6 +20,8 @@ export type ZoneInfo = {
 	date: string;
 	/** e.g. "Dec 21" */
 	dateShort: string;
+	/** Calendar date in the zone as YYYY-MM-DD */
+	isoDate: string;
 	/** e.g. "Mon" */
 	weekdayShort: string;
 	/** 0–23 local hour in the zone */
@@ -248,7 +250,7 @@ export const getZoneInfo = (
 ): ZoneInfo => {
 	const tz = sanitizeTimeZone(timeZone);
 	const viewer = sanitizeTimeZone(viewerTimeZone);
-	const { hour, minute, second } = getZonedParts(tz, date);
+	const { year, month, day, hour, minute, second } = getZonedParts(tz, date);
 	const hour12 = hour % 12 || 12;
 	const ampm: "AM" | "PM" = hour < 12 ? "AM" : "PM";
 	const offsetMinutes = getTimeZoneOffsetMinutes(tz, date);
@@ -292,6 +294,7 @@ export const getZoneInfo = (
 		time24h: `${pad2(hour)}:${pad2(minute)}`,
 		date: dateFormatter.format(date),
 		dateShort: shortDateFormatter.format(date),
+		isoDate: `${year}-${pad2(month)}-${pad2(day)}`,
 		weekdayShort: weekdayFormatter.format(date),
 		hour24: hour,
 		minute,
