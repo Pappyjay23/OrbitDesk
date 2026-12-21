@@ -1,10 +1,26 @@
+import { UserAuth } from "@/context/AuthContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 const LandingScreen = () => {
 	const { theme } = UseTheme();
+	const { signInWithDemo } = UserAuth();
 	const navigate = useNavigate();
 	const isDarkTheme = theme === "dark";
+	const [startingDemo, setStartingDemo] = useState(false);
+
+	const handleTryDemo = async () => {
+		setStartingDemo(true);
+		const result = await signInWithDemo();
+		if (!result.success) {
+			toast.error("The demo is unavailable right now. Please try again.");
+			setStartingDemo(false);
+			return;
+		}
+		navigate("/dashboard");
+	};
 
 	return (
 		<div className='min-h-svh w-full flex flex-col lg:flex-row text-foreground bg-background relative'>
@@ -72,18 +88,27 @@ const LandingScreen = () => {
 					))}
 				</div>
 
-				<div className='flex flex-col sm:flex-row justify-center lg:justify-start gap-4 text-sm'>
+				<div className='flex flex-col sm:flex-row flex-wrap justify-center lg:justify-start items-center gap-4 text-sm'>
+					<button
+						onClick={handleTryDemo}
+						disabled={startingDemo}
+						className='active:scale-95 bg-foreground border border-background/30 border-background-30 backdrop-blur-md text-background px-8 py-4 rounded-[4px] font-bold hover:scale-105 disabled:opacity-70 disabled:hover:scale-100 transition-all duration-700 ease-in-out cursor-pointer'>
+						{startingDemo ? "Opening demo…" : "Try the live demo"}
+					</button>
 					<button
 						onClick={() => navigate("/sign-up")}
-						className='active:scale-95 bg-foreground border border-background/30 border-background-30 backdrop-blur-md text-background px-8 py-4 rounded-[4px] font-bold hover:scale-105 transition-all duration-700 ease-in-out cursor-pointer'>
-						Get Started Free
+						className='active:scale-95 border border-foreground/30 border-foreground-30 backdrop-blur-md px-8 py-4 rounded-[4px] font-bold hover:scale-105 transition-all duration-700 ease-in-out cursor-pointer'>
+						Create free account
 					</button>
 					<button
 						onClick={() => navigate("/login")}
-						className='active:scale-95 border border-foreground/30 border-foreground-30 backdrop-blur-md px-8 py-4 rounded-[4px] font-bold hover:scale-105 transition-all duration-700 ease-in-out cursor-pointer'>
+						className='underline underline-offset-4 font-semibold px-2 py-2 cursor-pointer hover:opacity-70 transition-opacity'>
 						Sign In
 					</button>
 				</div>
+				<p className='mt-3 text-xs text-foreground/70 text-center lg:text-left'>
+					No sign-up needed — the demo opens a pre-loaded workspace instantly.
+				</p>
 			</div>
 
 			{/* RIGHT SIDE: Visual Hero */}

@@ -12,6 +12,8 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 
 ## ✨ Features
 
+- **Zero-friction live demo** — the landing and login screens have a **"Try the live demo"** button that opens a pre-seeded workspace (`demo@orbitdesk.app` / `OrbitDeskDemo!2026`) in one click; a slim banner reminds visitors it's a temporary showcase.
+
 - **World clocks that are actually correct** — IANA timezone engine built directly on `Intl.DateTimeFormat` (never locale-string round-trips). DST-aware, half-hour/45-minute zones, date-line crossings, GMT offsets (`GMT+0`, `GMT+5:30`), relative deltas ("3h behind you"), and honest 09:00–17:00 working-hours status. The city picker uses `Intl.supportedValuesOf("timeZone")` — no network dependency.
 - **Global task manager with push reminders** — Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`), so travel never silently moves a deadline. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
 - **Multi-currency finance tracker** — Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled.

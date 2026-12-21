@@ -32,7 +32,20 @@ const LoginScreen = () => {
 		password?: string;
 	}>({});
 
-	const { signInWithEmail, signInWithGoogle, signInWithGitHub } = UserAuth();
+	const { signInWithEmail, signInWithDemo, signInWithGoogle, signInWithGitHub } =
+		UserAuth();
+	const [demoLoading, setDemoLoading] = useState(false);
+
+	const handleTryDemo = async () => {
+		setDemoLoading(true);
+		const result = await signInWithDemo();
+		if (!result.success) {
+			toast.error("The demo is unavailable right now. Please try again.");
+			setDemoLoading(false);
+			return;
+		}
+		navigate("/dashboard");
+	};
 
 	const handleChange =
 		<K extends keyof typeof formDetails>(key: K) =>
@@ -174,6 +187,17 @@ const LoginScreen = () => {
 						className='active:scale-95 focus:bg-foreground focus:text-background mt-5 w-full bg-transparent border border-foreground/50 border-foreground-50 text-foreground px-4 py-3 rounded-[4px] cursor-pointer font-bold text-sm flex items-center justify-center gap-2 hover:bg-foreground hover:text-background transition-all duration-500 ease-in-out'>
 						<FaGithub className='text-xl' />
 						<span>Sign in with GitHub</span>
+					</button>
+					<button
+						onClick={handleTryDemo}
+						disabled={demoLoading}
+						type='button'
+						className='active:scale-95 mt-5 w-full bg-transparent border border-dashed border-foreground/60 px-4 py-3 rounded-[4px] cursor-pointer font-bold text-sm flex items-center justify-center gap-2 hover:bg-foreground hover:text-background disabled:opacity-70 transition-all duration-300 ease-in-out'>
+						{demoLoading ? (
+							<LoaderIcon className='h-3 w-3 animate-spin' />
+						) : (
+							<span>Try the demo — no account needed</span>
+						)}
 					</button>
 					<p className='mt-5 text-sm'>
 						Don't have an account?{" "}

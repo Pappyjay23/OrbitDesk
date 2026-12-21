@@ -1,5 +1,6 @@
 import { UserAuth } from "@/context/AuthContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { DEMO_EMAIL } from "@/utils/demo";
 import { navItems } from "@/data/Navbar";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,8 @@ import MissedRemindersModal from "../MissedRemindersModal";
 
 const DashboardLayout = () => {
 	const { theme } = UseTheme();
-	const { signOut, user } = UserAuth();
+	const { signOut, user, session } = UserAuth();
+	const isDemoWorkspace = session?.user?.email === DEMO_EMAIL;
 	const { isOnline } = useNetworkStatus();
 	const location = useLocation();
 
@@ -287,6 +289,21 @@ const DashboardLayout = () => {
 
 			{/* Main Content */}
 			<main className='flex-1 p-4 lg:p-6 pt-16 [@media(min-width:500px)]:pt-3 overflow-hidden flex flex-col'>
+				{isDemoWorkspace && (
+					<div className='mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-foreground/15 bg-foreground/5 px-4 py-2 text-xs'>
+						<span>
+							<strong>Demo workspace</strong> — explore freely. Changes are
+							temporary and may be reset; create an account to keep your own
+							data.
+						</span>
+						<button
+							type='button'
+							onClick={() => void signOut()}
+							className='font-semibold underline underline-offset-2 cursor-pointer shrink-0'>
+							Sign up free
+						</button>
+					</div>
+				)}
 				<div className='flex items-center gap-2 justify-between'>
 					<div
 						className={`hidden [@media(min-width:500px)]:flex [@media(min-width:500px)]:ml-8 [@media(min-width:500px)]:-mt-8 [@media(min-width:1000px)]:ml-0! [@media(min-width:1000px)]:mt-0! justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
