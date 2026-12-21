@@ -56,11 +56,11 @@ const WorldClockScreen = () => {
 					{currentRegion?.date ?? ""}
 				</h1>
 
-				<div className='flex items-center justify-center gap-2'>
-					<h1 className='font-black text-[16vw] md:text-[17vw] leading-none'>
+				<div className='flex items-center justify-center gap-2 whitespace-nowrap'>
+					<h1 className='font-black text-[16vw] md:text-[17vw] leading-none tabular-nums'>
 						{currentRegion?.time ?? ""}
 					</h1>
-					<span className='text-xs md:text-[1.5rem] xl:text-[3rem] font-black'>
+					<span className='inline-block min-w-[1.5em] text-xs md:text-[1.5rem] xl:text-[3rem] font-black tabular-nums'>
 						{currentRegion?.ampm ?? ""}
 					</span>
 				</div>
@@ -141,9 +141,11 @@ const WorldClockScreen = () => {
 						</div>
 
 						<div className='flex justify-between items-center gap-3 text-sm'>
-							<div className='flex items-end gap-1'>
-								<h3 className='text-[3rem] leading-none'>{zone.time}</h3>
-								<span className='text-lg font-semibold mb-1'>{zone.ampm}</span>
+							<div className='flex items-end gap-1 whitespace-nowrap'>
+								<h3 className='text-[3rem] leading-none tabular-nums'>{zone.time}</h3>
+								<span className='inline-block min-w-[1.6em] text-lg font-semibold mb-1 tabular-nums'>
+									{zone.ampm}
+								</span>
 							</div>
 						</div>
 
