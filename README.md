@@ -116,6 +116,13 @@ The schema is versioned in [`supabase/migrations/`](supabase/migrations) (applie
 
 Apply them with the Supabase CLI (`npx supabase link --project-ref <ref>` then `npx supabase db push`) or paste each file into the Dashboard SQL editor in order. New projects should first create the base tables (`cities`, `transactions`, `tasks`, `push_subscriptions`) — a squashed baseline for fresh `supabase db reset` runs is on the roadmap.
 
+**Demo data (optional):** run [`supabase/seed.sql`](supabase/seed.sql) to create a demo account with sample cities, multi-currency transactions and timezone-aware tasks:
+
+```
+Email:    demo@orbitdesk.app
+Password: OrbitDeskDemo!2026
+```
+
 ### 4. Edge Function & scheduler
 
 ```bash
