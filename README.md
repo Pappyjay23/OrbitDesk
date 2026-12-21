@@ -125,6 +125,7 @@ The schema is versioned in [`supabase/migrations/`](supabase/migrations) (applie
 
 | Migration | Purpose |
 |---|---|
+| `20261221000000_baseline_schema.sql` | Squashed baseline: tables, constraints, RLS flags and the `updated_at` trigger (idempotent; bootstraps fresh databases) |
 | `20261221164130_tasks_due_at_timezone.sql` | Canonical `due_at` + `due_timezone` deadline columns, backfill, partial reminder index |
 | `20261221164131_transactions_currency.sql` | Per-transaction `currency` column + ISO code check |
 | `20261221165049_backfill_legacy_transaction_currency.sql` | Backfill legacy transactions to `NGN` |
@@ -132,7 +133,7 @@ The schema is versioned in [`supabase/migrations/`](supabase/migrations) (applie
 | `20261221192504_lockdown_push_rpc_grants.sql` | Revoke anon/public execute from SECURITY DEFINER RPCs |
 | `20261221192913_push_notification_scheduler.sql` | `pg_cron` job + Vault-backed `dispatch_push_notifications()` |
 
-Apply them with the Supabase CLI (`npx supabase link --project-ref <ref>` then `npx supabase db push`) or paste each file into the Dashboard SQL editor in order. New projects should first create the base tables (`cities`, `transactions`, `tasks`, `push_subscriptions`) — a squashed baseline for fresh `supabase db reset` runs is on the roadmap.
+Apply them with the Supabase CLI (`npx supabase link --project-ref <ref>` then `npx supabase db push`) or paste each file into the Dashboard SQL editor in order. The baseline migration builds the full schema from zero, so a fresh local stack can be created with `npx supabase start && npx supabase db reset`.
 
 **Demo data (optional):** run [`supabase/seed.sql`](supabase/seed.sql) to create a demo account with sample cities, multi-currency transactions and timezone-aware tasks:
 
@@ -204,7 +205,6 @@ tests/unit/                            Vitest suites
 
 ## 🗺 Roadmap / known limitations
 
-- Squashed baseline migration so `supabase db reset` bootstraps a fresh database from zero
 - Playwright smoke suite (including a clock bounding-box regression test) wired into CI
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
