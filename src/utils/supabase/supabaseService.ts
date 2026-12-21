@@ -3,7 +3,8 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import type { TransactionType } from "@/context/FinanceContext";
 import type { Task } from "@/context/TaskManagerContext";
-import { formatReadableDate, formatReadableTime, parseReadableDateToInput, parseReadableTimeToInput } from "..";
+import { formatReadableDate, formatReadableTime } from "..";
+import { formatTaskDeadline, resolveTaskDeadline } from "@/utils/tasks";
 
 export const syncCityToSupabase = async (city: ClockCity, user: User) => {
 	if (!user) return;
@@ -157,133 +158,138 @@ export const fetchUserTransactionsFromSupabase = async (user: User) => {
 	})) as TransactionType[];
 };
 
-export const addTaskToSupabase = async (task: Task, user: User) => {
-	if (!user) return;
-
-	const isoDate = parseReadableDateToInput(task.date); // YYYY-MM-DD
-	const isoTime = parseReadableTimeToInput(task.time); // HH:mm
-	const localDateTime = new Date(`${isoDate}T${isoTime}`);
-
-	if (isNaN(localDateTime.getTime())) {
-		console.error("Invalid task date/time:", isoDate, isoTime);
-		return;
-	}
-
-	const taskDateTimeUTC = localDateTime.toISOString();
-
-	const payload = {
+/**
+ * Row written on task creation. The canonical deadline is `due_at` (UTC
+ * instant) + `due_timezone` (IANA zone of the picked wall time); `date`,
+ * `time` and `task_timestamp` are kept in sync for display and legacy readers.
+ */
+export const buildTaskInsertRow = (task: Task, userId: string) => {
+	const { dueAt, dueTimezone, wallDate, wallTime } = resolveTaskDeadline(task);
+	return {
 		id: task.id,
 		title: task.title,
-		description: task.description,
-		date: isoDate,
-		time: isoTime,
-		task_timestamp: taskDateTimeUTC,
+		description: task.description ?? "",
+		date: wallDate,
+		time: wallTime || null,
+		task_timestamp: dueAt,
+		due_at: dueAt,
+		due_timezone: dueTimezone,
 		priority: task.priority,
 		category: task.category,
-		client: task.client,
-		project_name: task.projectName,
+		client: task.client ?? "",
+		project_name: task.projectName ?? "",
 		is_completed: task.isCompleted,
 		has_reminder: task.hasReminder,
-		user_id: user.id,
+		user_id: userId,
 	};
-
-	try {
-		const { error } = await supabase.from("tasks").insert([payload]);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error adding task:", err);
-	}
 };
 
-export const updateTaskInSupabase = async (task: Task, user: User) => {
-	if (!user) return;
+/** Update payload for an existing task row. */
+export const buildTaskUpdateRow = (task: Task) => {
+	const { dueAt, dueTimezone, wallDate, wallTime } = resolveTaskDeadline(task);
 
-	const isoDate = parseReadableDateToInput(task.date); // YYYY-MM-DD
-	const isoTime = parseReadableTimeToInput(task.time); // HH:mm
-	const localDateTime = new Date(`${isoDate}T${isoTime}`);
-
-	if (isNaN(localDateTime.getTime())) {
-		console.error("Invalid task date/time:", isoDate, isoTime);
-		return;
+	let notificationReset: Record<string, boolean> = {};
+	if (task.hasReminder && dueAt && new Date(dueAt).getTime() > Date.now()) {
+		notificationReset = {
+			notification_sent: false,
+			notification_acknowledged: false,
+		};
 	}
 
-	const taskDateTimeUTC = localDateTime.toISOString();
-
-	let notificationReset = {};
-    if (task.hasReminder && localDateTime.getTime() > Date.now()) {
-        notificationReset = {
-            notification_sent: false,
-            notification_acknowledged: false
-        };
-    }
-
-	const payload = {
+	return {
 		title: task.title,
-		description: task.description,
-		date: isoDate,
-		time: isoTime,
-		task_timestamp: taskDateTimeUTC,
+		description: task.description ?? "",
+		date: wallDate,
+		time: wallTime || null,
+		task_timestamp: dueAt,
+		due_at: dueAt,
+		due_timezone: dueTimezone,
 		priority: task.priority,
 		category: task.category,
-		client: task.client,
-		project_name: task.projectName,
+		client: task.client ?? "",
+		project_name: task.projectName ?? "",
 		is_completed: task.isCompleted,
 		has_reminder: task.hasReminder,
 		updated_at: new Date().toISOString(),
 		...notificationReset,
 	};
+};
 
-	try {
-		const { error } = await supabase
-			.from("tasks")
-			.update(payload)
-			.eq("id", task.id)
-			.eq("user_id", user.id);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error editing task:", err);
-	}
+/** Throws on failure so callers can queue the write and inform the user. */
+export const addTaskToSupabase = async (task: Task, user: User) => {
+	if (!user) return;
+
+	const { error } = await supabase
+		.from("tasks")
+		.insert([buildTaskInsertRow(task, user.id)]);
+	if (error) throw error;
+};
+
+/** Throws on failure so callers can queue the write and inform the user. */
+export const updateTaskInSupabase = async (task: Task, user: User) => {
+	if (!user) return;
+
+	const { error } = await supabase
+		.from("tasks")
+		.update(buildTaskUpdateRow(task))
+		.eq("id", task.id)
+		.eq("user_id", user.id);
+	if (error) throw error;
 };
 
 export const deleteTaskFromSupabase = async (taskId: string, user: User) => {
 	if (!user) return;
-	try {
-		const { error } = await supabase
-			.from("tasks")
-			.delete()
-			.eq("id", taskId)
-			.eq("user_id", user.id);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error deleting task:", err);
-	}
+
+	const { error } = await supabase
+		.from("tasks")
+		.delete()
+		.eq("id", taskId)
+		.eq("user_id", user.id);
+	if (error) throw error;
 };
 
-export const fetchUserTasksFromSupabase = async (user: User) => {
+export const fetchUserTasksFromSupabase = async (user: User): Promise<Task[]> => {
 	if (!user) return [];
 
 	const { data, error } = await supabase
 		.from("tasks")
 		.select("*")
 		.eq("user_id", user.id)
-		.order("date", { ascending: false });
+		.order("due_at", { ascending: false, nullsFirst: false });
 
-	if (error) {
-		console.error("Error fetching:", error);
-		return [];
-	}
+	if (error) throw error;
 
-	return data.map((item) => ({
-		id: item.id,
-		title: item.title,
-		description: item.description,
-		date: formatReadableDate(item.date),
-		time: formatReadableTime(item.time),
-		priority: item.priority,
-		category: item.category,
-		client: item.client,
-		projectName: item.project_name,
-		isCompleted: item.is_completed,
-		hasReminder: item.has_reminder,
-	})) as Task[];
+	return (data ?? []).map((item) => {
+		// Canonical deadline: due_at (UTC) + due_timezone (IANA). Legacy rows fall
+		// back to task_timestamp and, when the zone is unknown, the viewer's zone.
+		const dueAt: string | null = item.due_at ?? item.task_timestamp ?? null;
+		const dueTimezone: string | null = item.due_timezone ?? null;
+
+		let date = formatReadableDate(item.date ?? "");
+		let time = formatReadableTime(
+			typeof item.time === "string" ? item.time.slice(0, 5) : ""
+		);
+
+		if (dueAt) {
+			const formatted = formatTaskDeadline(dueAt, dueTimezone);
+			date = formatted.date;
+			time = formatted.time;
+		}
+
+		return {
+			id: item.id,
+			title: item.title,
+			description: item.description ?? "",
+			date,
+			time,
+			dueAt: dueAt ?? undefined,
+			dueTimezone: dueTimezone ?? undefined,
+			priority: item.priority,
+			category: item.category,
+			client: item.client ?? "",
+			projectName: item.project_name ?? "",
+			isCompleted: Boolean(item.is_completed),
+			hasReminder: Boolean(item.has_reminder),
+		} as Task;
+	});
 };

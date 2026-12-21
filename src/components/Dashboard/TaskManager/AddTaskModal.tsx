@@ -8,9 +8,11 @@ import {
 	parseReadableDateToInput,
 	parseReadableTimeToInput,
 } from "@/utils";
+import { getViewerTimeZone, zonedWallTimeToUtc } from "@/utils/timezone";
 import { LoaderIcon } from "@/vectors/loader";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
+import { toast } from "sonner";
 import z from "zod";
 
 const AddTaskModal = ({
@@ -164,26 +166,44 @@ const AddTaskModal = ({
 			return;
 		}
 
+		// Editing keeps the zone the deadline was originally set in; the form
+		// shows that zone's wall-clock time, so re-saving must not shift it.
+		const taskTimezone = selectedTask?.dueTimezone ?? getViewerTimeZone();
+		let dueAt: string;
+		try {
+			dueAt = zonedWallTimeToUtc(
+				syncedDetails.date,
+				syncedDetails.time,
+				taskTimezone
+			).toISOString();
+		} catch {
+			setErrors({ date: "Please choose a valid due date and time" });
+			return;
+		}
+
 		const formattedTaskDetails: Task = {
 			...syncedDetails,
 			date: formatReadableDate(syncedDetails.date),
 			time: formatReadableTime(syncedDetails.time),
+			dueAt,
+			dueTimezone: taskTimezone,
 			priority: syncedDetails.priority as "High" | "Medium" | "Low",
 			category: syncedDetails.category as "Personal" | "Work",
 		};
 
 		setIsLoading(true);
 		try {
-			handleEditTask(formattedTaskDetails);
+			await handleEditTask(formattedTaskDetails);
 			onClose();
 		} catch (err) {
-			console.error("Failed to add task:", err);
+			console.error("Failed to edit task:", err);
+			toast.error("Couldn't save the task. Please try again.");
 		} finally {
 			setIsLoading(false);
 		}
 	};
 
-	const handleSubmit = () => {
+	const handleSubmit = async () => {
 		const syncedDetails = {
 			...taskFormDetails,
 			title:
@@ -214,21 +234,37 @@ const AddTaskModal = ({
 			return;
 		}
 
+		const timezone = getViewerTimeZone();
+		let dueAt: string;
+		try {
+			dueAt = zonedWallTimeToUtc(
+				syncedDetails.date,
+				syncedDetails.time,
+				timezone
+			).toISOString();
+		} catch {
+			setErrors({ date: "Please choose a valid due date and time" });
+			return;
+		}
+
 		const formattedTaskDetails: Task = {
 			...syncedDetails,
 			id: crypto.randomUUID(),
 			date: formatReadableDate(syncedDetails.date),
 			time: formatReadableTime(syncedDetails.time),
+			dueAt,
+			dueTimezone: timezone,
 			priority: syncedDetails.priority as "High" | "Medium" | "Low",
 			category: syncedDetails.category as "Personal" | "Work",
 		};
 
 		setIsLoading(true);
 		try {
-			handleAddTask(formattedTaskDetails);
+			await handleAddTask(formattedTaskDetails);
 			onClose();
 		} catch (err) {
 			console.error("Failed to add task:", err);
+			toast.error("Couldn't save the task. Please try again.");
 		} finally {
 			setIsLoading(false);
 		}

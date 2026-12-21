@@ -9,16 +9,18 @@ import {
 	saveTaskToIndexedDB,
 	updateTaskInIndexedDB,
 } from "@/utils/indexedDb/taskManager";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { UserAuth } from "./AuthContext";
 import { supabase } from "@/utils/supabase/supabaseClient";
 import {
 	addTaskToSupabase,
+	buildTaskInsertRow,
+	buildTaskUpdateRow,
 	deleteTaskFromSupabase,
 	fetchUserTasksFromSupabase,
 	updateTaskInSupabase,
 } from "@/utils/supabase/supabaseService";
-import { parseReadableDateToInput, parseReadableTimeToInput } from "@/utils";
+import { toast } from "sonner";
 
 export type Task = {
 	id: string;
@@ -26,6 +28,10 @@ export type Task = {
 	description?: string;
 	date: string;
 	time: string;
+	/** Canonical deadline instant (ISO-8601 UTC) */
+	dueAt?: string;
+	/** IANA zone the due wall time belongs to */
+	dueTimezone?: string;
 	priority: "High" | "Medium" | "Low";
 	category: "Personal" | "Work";
 	client?: string;
@@ -59,9 +65,9 @@ interface TaskManagerContextType {
 	setSelectedTask: React.Dispatch<React.SetStateAction<Task | null>>;
 	isAddTask: boolean;
 	setIsAddTask: React.Dispatch<React.SetStateAction<boolean>>;
-	handleAddTask: (task: Task) => void;
-	handleEditTask: (task: Task) => void;
-	handleDeleteTask: (task: Task) => void;
+	handleAddTask: (task: Task) => Promise<void>;
+	handleEditTask: (task: Task) => Promise<void>;
+	handleDeleteTask: (task: Task) => Promise<void>;
 }
 
 const TaskManagerContext = createContext<TaskManagerContextType | null>(null);
@@ -93,141 +99,178 @@ export const TaskManagerProvider = ({
 
 	const [tasks, setTasks] = useState<Task[]>([]);
 
-	const handleAddTask = async (task: Task) => {
-		setTasks((prev) => [...prev, task]);
-		await saveTaskToIndexedDB(task);
+	const handleAddTask = useCallback(
+		async (task: Task) => {
+			setTasks((prev) => [...prev, task]);
+			try {
+				await saveTaskToIndexedDB(task);
+			} catch (cacheError) {
+				console.error("Failed to cache task locally:", cacheError);
+			}
 
-		if (!isOnline) {
-			await addToTaskSyncQueue({
-				id: task.id,
-				type: "create",
-				table: "tasks",
-				payload: {
-					...task,
-					date: parseReadableDateToInput(task.date),
-					time: parseReadableTimeToInput(task.time),
-				},
-				timestamp: Date.now(),
-			});
-			return;
-		}
+			if (!user) return;
 
-		if (user) await addTaskToSupabase(task, user);
-	};
+			if (!isOnline) {
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "create",
+					table: "tasks",
+					payload: task,
+					timestamp: Date.now(),
+				});
+				return;
+			}
 
-	const handleEditTask = async (task: Task) => {
-		setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
-		await updateTaskInIndexedDB(task);
+			try {
+				await addTaskToSupabase(task, user);
+			} catch (syncError) {
+				console.error("Failed to sync new task — queued for retry:", syncError);
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "create",
+					table: "tasks",
+					payload: task,
+					timestamp: Date.now(),
+				});
+				toast.error(
+					"Saved on this device — we'll sync it when the connection recovers."
+				);
+			}
+		},
+		[isOnline, user]
+	);
 
-		if (!isOnline) {
-			await addToTaskSyncQueue({
-				id: task.id,
-				type: "update",
-				table: "tasks",
-				payload: {
-					...task,
-					date: parseReadableDateToInput(task.date),
-					time: parseReadableTimeToInput(task.time),
-				},
-				timestamp: Date.now(),
-			});
-			return;
-		}
+	const handleEditTask = useCallback(
+		async (task: Task) => {
+			setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+			try {
+				await updateTaskInIndexedDB(task);
+			} catch (cacheError) {
+				console.error("Failed to update cached task:", cacheError);
+			}
 
-		if (user) await updateTaskInSupabase(task, user);
-	};
+			if (!user) return;
 
-	const handleDeleteTask = async (task: Task) => {
-		setTasks((prev) => prev.filter((t) => t.id !== task.id));
-		await deleteTaskFromIndexedDB(task);
+			if (!isOnline) {
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "update",
+					table: "tasks",
+					payload: task,
+					timestamp: Date.now(),
+				});
+				return;
+			}
 
-		if (!isOnline) {
-			await addToTaskSyncQueue({
-				id: task.id,
-				type: "delete",
-				table: "tasks",
-				payload: {
-					...task,
-					date: parseReadableDateToInput(task.date),
-					time: parseReadableTimeToInput(task.time),
-				},
-				timestamp: Date.now(),
-			});
-			return;
-		}
+			try {
+				await updateTaskInSupabase(task, user);
+			} catch (syncError) {
+				console.error("Failed to sync task edit — queued for retry:", syncError);
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "update",
+					table: "tasks",
+					payload: task,
+					timestamp: Date.now(),
+				});
+				toast.error(
+					"Change saved on this device — we'll sync it when the connection recovers."
+				);
+			}
+		},
+		[isOnline, user]
+	);
 
-		if (user) await deleteTaskFromSupabase(task.id, user);
-	};
+	const handleDeleteTask = useCallback(
+		async (task: Task) => {
+			setTasks((prev) => prev.filter((t) => t.id !== task.id));
+			try {
+				await deleteTaskFromIndexedDB(task.id);
+			} catch (cacheError) {
+				console.error("Failed to remove cached task:", cacheError);
+			}
 
-	const processTaskSyncQueue = async () => {
+			if (!user) return;
+
+			if (!isOnline) {
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "delete",
+					table: "tasks",
+					payload: { id: task.id },
+					timestamp: Date.now(),
+				});
+				return;
+			}
+
+			try {
+				await deleteTaskFromSupabase(task.id, user);
+			} catch (syncError) {
+				console.error(
+					"Failed to sync task deletion — queued for retry:",
+					syncError
+				);
+				await addToTaskSyncQueue({
+					userId: user.id,
+					taskId: task.id,
+					type: "delete",
+					table: "tasks",
+					payload: { id: task.id },
+					timestamp: Date.now(),
+				});
+				toast.error(
+					"Removed on this device — we'll finish syncing when the connection recovers."
+				);
+			}
+		},
+		[isOnline, user]
+	);
+
+	// Flush queued task operations in insertion order. If an op for a task fails,
+	// later ops for that same task wait for the next flush so a create can never
+	// be overtaken by its own update/delete.
+	const processTaskSyncQueue = useCallback(async () => {
+		if (!user || !isOnline) return;
+
 		const queue = await getTaskSyncQueue();
+		const blockedTasks = new Set<string>();
 
 		for (const op of queue) {
 			if (!isOnline) break;
+			if (op.userId !== user.id) continue; // another account's entries
+			if (blockedTasks.has(op.taskId)) continue;
 
 			let success = false;
 
 			try {
 				if (op.type === "create") {
-					const tx = op.payload as Task;
-					const taskDateTimeUTC = new Date(
-						`${tx.date}T${tx.time}`
-					).toISOString();
-					const payload = {
-						id: tx.id,
-						title: tx.title,
-						description: tx.description,
-						date: tx.date,
-						time: tx.time,
-						task_timestamp: taskDateTimeUTC,
-						priority: tx.priority,
-						category: tx.category,
-						client: tx.client,
-						project_name: tx.projectName,
-						is_completed: tx.isCompleted,
-						has_reminder: tx.hasReminder,
-						user_id: user?.id,
-					};
-					const { error } = await supabase.from(op.table).insert([payload]);
-					if (!error) success = true;
-					else console.error("Sync create error:", error);
-				}
-
-				if (op.type === "update") {
-					const tx = op.payload as Task;
-					const taskDateTimeUTC = new Date(
-						`${tx.date}T${tx.time}`
-					).toISOString();
-					const payload = {
-						title: tx.title,
-						description: tx.description,
-						date: tx.date,
-						time: tx.time,
-						task_timestamp: taskDateTimeUTC,
-						priority: tx.priority,
-						category: tx.category,
-						client: tx.client,
-						project_name: tx.projectName,
-						is_completed: tx.isCompleted,
-						has_reminder: tx.hasReminder,
-						updated_at: new Date().toISOString(),
-					};
+					const task = op.payload as Task;
 					const { error } = await supabase
 						.from(op.table)
-						.update(payload)
-						.eq("id", tx.id)
-						.eq("user_id", user?.id);
+						.insert([buildTaskInsertRow(task, user.id)]);
+					if (!error) success = true;
+					else console.error("Sync create error:", error);
+				} else if (op.type === "update") {
+					const task = op.payload as Task;
+					const { error } = await supabase
+						.from(op.table)
+						.update(buildTaskUpdateRow(task))
+						.eq("id", task.id)
+						.eq("user_id", user.id);
 					if (!error) success = true;
 					else console.error("Sync update error:", error);
-				}
-
-				if (op.type === "delete") {
-					const tx = op.payload as { id: string };
+				} else if (op.type === "delete") {
+					const payload = op.payload as { id: string };
 					const { error } = await supabase
 						.from(op.table)
 						.delete()
-						.eq("id", tx.id)
-						.eq("user_id", user?.id);
+						.eq("id", payload.id)
+						.eq("user_id", user.id);
 					if (!error) success = true;
 					else console.error("Sync delete error:", error);
 				}
@@ -235,35 +278,45 @@ export const TaskManagerProvider = ({
 				console.error("Offline task sync error:", err);
 			}
 
-			if (success) {
-				await removeFromTaskSyncQueue(op.id);
+			if (success && typeof op.opId === "number") {
+				await removeFromTaskSyncQueue(op.opId);
 			} else {
+				blockedTasks.add(op.taskId);
 				console.warn("Sync failed for task operation:", op);
 			}
 		}
-	};
+	}, [isOnline, user]);
 
-	const loadTasks = async () => {
+	const loadTasks = useCallback(async () => {
 		if (isOnline) {
 			await processTaskSyncQueue();
 		}
 
 		let savedTasks: Task[] = [];
 		if (isOnline && user) {
-			savedTasks = await fetchUserTasksFromSupabase(user);
-
-			// Update IndexedDB with Batch Write
-			await saveTasksToIndexedDB(savedTasks);
+			try {
+				savedTasks = await fetchUserTasksFromSupabase(user);
+				await saveTasksToIndexedDB(savedTasks);
+			} catch (fetchError) {
+				console.error(
+					"Failed to fetch tasks from Supabase, using local cache:",
+					fetchError
+				);
+				savedTasks = await getTasksFromIndexedDB();
+				toast.error("Couldn't refresh tasks — showing your saved copy.");
+			}
 		} else {
 			savedTasks = await getTasksFromIndexedDB();
 		}
 
 		setTasks(savedTasks);
-	};
+	}, [isOnline, user, processTaskSyncQueue]);
 
 	useEffect(() => {
-		if (user) loadTasks();
-	}, [isOnline, user]);
+		if (user) {
+			void loadTasks();
+		}
+	}, [user, loadTasks]);
 
 	const values = {
 		selectedTaskFilter,

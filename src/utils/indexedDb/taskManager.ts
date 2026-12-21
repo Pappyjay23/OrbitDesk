@@ -3,8 +3,12 @@ import { openDB } from "idb";
 
 type TaskSyncAction = "create" | "update" | "delete";
 
-type TaskSyncOperation = {
-	id: string;
+export type TaskSyncOperation = {
+	/** Auto-incrementing key (assigned by IndexedDB) */
+	opId?: number;
+	/** Outbox entries are scoped to the user who created them */
+	userId: string;
+	taskId: string;
 	type: TaskSyncAction;
 	table: "tasks";
 	payload: Task | { id: string };
@@ -13,19 +17,30 @@ type TaskSyncOperation = {
 
 // Database name and stores
 const DB_NAME = "taskManagerDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const TASKS_STORE = "tasks";
-const TASK_SYNC_STORE = "taskSyncQueue";
+const LEGACY_SYNC_STORE = "taskSyncQueue";
+const TASK_OUTBOX_STORE = "taskOutbox";
 
 // Initialize IndexedDB
 const initDB = async () => {
 	return openDB(DB_NAME, DB_VERSION, {
-		upgrade(db) {
+		upgrade(db, oldVersion) {
 			if (!db.objectStoreNames.contains(TASKS_STORE)) {
 				db.createObjectStore(TASKS_STORE, { keyPath: "id" });
 			}
-			if (!db.objectStoreNames.contains(TASK_SYNC_STORE)) {
-				db.createObjectStore(TASK_SYNC_STORE, { keyPath: "id" });
+			// Kept so existing databases keep opening; new outbox replaces its use
+			if (!db.objectStoreNames.contains(LEGACY_SYNC_STORE)) {
+				db.createObjectStore(LEGACY_SYNC_STORE, { keyPath: "id" });
+			}
+			if (
+				oldVersion < 2 &&
+				!db.objectStoreNames.contains(TASK_OUTBOX_STORE)
+			) {
+				db.createObjectStore(TASK_OUTBOX_STORE, {
+					keyPath: "opId",
+					autoIncrement: true,
+				});
 			}
 		},
 	});
@@ -57,79 +72,49 @@ export const saveTaskToIndexedDB = async (task: Task) => {
 	await db.put(TASKS_STORE, task);
 };
 
+// Replace the local cache with the authoritative server list (even if empty).
 export const saveTasksToIndexedDB = async (tasks: Task[]) => {
-	if (!tasks.length) return;
-
 	await ensureDBReady();
 	const db = await initDB();
 	const tx = db.transaction(TASKS_STORE, "readwrite");
 	const store = tx.objectStore(TASKS_STORE);
 
 	await store.clear();
-
 	for (const task of tasks) {
 		store.put(task);
 	}
-
 	await tx.done;
 };
 
 export const updateTaskInIndexedDB = async (task: Task) => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	const tx = db.transaction(TASKS_STORE, "readwrite");
-	const store = tx.objectStore(TASKS_STORE);
-	const allTasks = await store.getAll();
-
-	const updatedTasks = allTasks.map((t: Task) => (t.id === task.id ? task : t));
-
-	await store.clear();
-	for (const task of updatedTasks) {
-		await store.put(task);
-	}
-
-	await tx.done;
+	const db = await initDB();
+	await db.put(TASKS_STORE, task);
 };
 
-export const deleteTaskFromIndexedDB = async (
-	task: Task
-) => {
+export const deleteTaskFromIndexedDB = async (taskId: string) => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	const tx = db.transaction(TASKS_STORE, "readwrite");
-	const store = tx.objectStore(TASKS_STORE);
-	const allTasks = await store.getAll();
-
-	const filteredTasks = allTasks.filter(
-		(t: Task) => t.id !== task.id
-	);
-
-	await store.clear();
-	for (const task of filteredTasks) {
-		await store.put(task);
-	}
-
-	await tx.done;
+	const db = await initDB();
+	await db.delete(TASKS_STORE, taskId);
 };
 
+// Ordered outbox: one row per operation, auto-increment key preserves order.
 export const addToTaskSyncQueue = async (
-	operation: TaskSyncOperation
+	operation: Omit<TaskSyncOperation, "opId">
 ): Promise<void> => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	await db.put(TASK_SYNC_STORE, operation);
+	const db = await initDB();
+	await db.add(TASK_OUTBOX_STORE, operation);
 };
 
-export const getTaskSyncQueue = async (): Promise<
-	TaskSyncOperation[]
-> => {
+export const getTaskSyncQueue = async (): Promise<TaskSyncOperation[]> => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	return db.getAll(TASK_SYNC_STORE);
+	const db = await initDB();
+	return db.getAll(TASK_OUTBOX_STORE);
 };
 
-export const removeFromTaskSyncQueue = async (id: string): Promise<void> => {
+export const removeFromTaskSyncQueue = async (opId: number): Promise<void> => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	await db.delete(TASK_SYNC_STORE, id);
+	const db = await initDB();
+	await db.delete(TASK_OUTBOX_STORE, opId);
 };

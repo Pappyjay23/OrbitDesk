@@ -181,7 +181,15 @@ const ViewTaskModal = ({
 							</div>
 							<div className='flex items-center border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
 								<p className='flex-[1]'>Due Time:</p>
-								<p className='flex-[3]'>{selectedTask?.time}</p>
+								<p className='flex-[3]'>
+									{selectedTask?.time}
+									{selectedTask?.dueTimezone && (
+										<span className='text-xs opacity-60'>
+											{" "}
+											({selectedTask.dueTimezone})
+										</span>
+									)}
+								</p>
 							</div>
 							<div className='flex items-center border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
 								<p className='flex-[1]'>Reminder:</p>

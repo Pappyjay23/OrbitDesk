@@ -1,6 +1,7 @@
 import { UserAuth } from "@/context/AuthContext";
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
 import { formatReadableDate, formatReadableTime } from "@/utils";
+import { formatTaskDeadline, getTaskDeadlineTime } from "@/utils/tasks";
 import { supabase } from "@/utils/supabase/supabaseClient";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
@@ -44,27 +45,45 @@ const MissedRemindersModal = () => {
 				return;
 			}
 
-			// Filter to only show tasks that are actually past their due time
+			// Filter to tasks whose exact UTC deadline has passed (legacy rows
+			// fall back to their wall-clock date/time, like before).
 			const actuallyMissed = (data || []).filter((task) => {
-				const taskDateTime = new Date(`${task.date}T${task.time}`);
-				return taskDateTime.getTime() < now.getTime();
+				const deadlineMs = getTaskDeadlineTime({
+					date: task.date,
+					time: task.time ?? "",
+					dueAt: task.due_at ?? task.task_timestamp ?? undefined,
+					dueTimezone: task.due_timezone ?? undefined,
+				});
+				return deadlineMs !== null && deadlineMs < now.getTime();
 			});
 
 			if (actuallyMissed.length > 0) {
 				// Map to your Task type
-				const mappedTasks: MissedTask[] = actuallyMissed.map((task) => ({
-					id: task.id,
-					title: task.title,
-					description: task.description || "",
-					date: formatReadableDate(task.date),
-					time: formatReadableTime(task.time),
-					priority: task.priority as "High" | "Medium" | "Low",
-					category: task.category as "Personal" | "Work",
-					client: task.client || "",
-					projectName: task.project_name || "",
-					isCompleted: task.is_completed,
-					hasReminder: task.has_reminder,
-				}));
+				const mappedTasks: MissedTask[] = actuallyMissed.map((task) => {
+					const dueAt: string | null = task.due_at ?? task.task_timestamp ?? null;
+					const dueTimezone: string | null = task.due_timezone ?? null;
+					const display = dueAt
+						? formatTaskDeadline(dueAt, dueTimezone)
+						: {
+								date: formatReadableDate(task.date),
+								time: formatReadableTime(task.time ?? ""),
+							};
+					return {
+						id: task.id,
+						title: task.title,
+						description: task.description || "",
+						date: display.date,
+						time: display.time,
+						dueAt: dueAt ?? undefined,
+						dueTimezone: dueTimezone ?? undefined,
+						priority: task.priority as "High" | "Medium" | "Low",
+						category: task.category as "Personal" | "Work",
+						client: task.client || "",
+						projectName: task.project_name || "",
+						isCompleted: task.is_completed,
+						hasReminder: task.has_reminder,
+					};
+				});
 
 				setMissedReminders(mappedTasks);
 				setIsOpen(true);
