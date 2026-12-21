@@ -10,21 +10,32 @@ import {
 	updateTransactionInIndexedDB,
 } from "@/utils/indexedDb/finance";
 import { supabase } from "@/utils/supabase/supabaseClient";
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useState,
+} from "react";
+import { fetchExchangeRate } from "@/api/endpoints/currencyExchange";
 import { UserAuth } from "./AuthContext";
 import {
 	addTransactionToSupabase,
+	buildTransactionInsertRow,
+	buildTransactionUpdateRow,
 	deleteTransactionFromSupabase,
 	fetchUserTransactionsFromSupabase,
 	updateTransactionInSupabase,
 } from "@/utils/supabase/supabaseService";
+import { toast } from "sonner";
+import { convertCurrencyAmount } from "@/utils/currency";
 
 export type SelectedDropdownOption = {
 	incomeMonth: string;
 	expenseMonth: string;
+	summaryMonth: string;
 	incomeYear: string;
 	expenseYear: string;
-	summaryMonth: string;
 	summaryYear: string;
 };
 
@@ -34,8 +45,32 @@ export type TransactionType = {
 	category: string;
 	description: string;
 	amount: number;
+	/** ISO code the amount is denominated in; legacy rows have none */
+	currency?: string;
 	date: string;
 	time: string;
+};
+
+type FxCacheEntry = {
+	/** Rates relative to the cache key base: 1 BASE = rates[CODE] CODE */
+	rates: Record<string, number>;
+	fetchedAt: number;
+};
+
+type FxCache = Record<string, FxCacheEntry>;
+
+const FX_CACHE_KEY = "orbitdesk_fx_rates_v1";
+const FX_TTL_MS = 10 * 60 * 1000;
+
+const readFxCache = (): FxCache => {
+	try {
+		const raw = localStorage.getItem(FX_CACHE_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === "object" ? (parsed as FxCache) : {};
+	} catch {
+		return {};
+	}
 };
 
 interface FinanceContextType {
@@ -54,12 +89,23 @@ interface FinanceContextType {
 	transactionToUpdate: TransactionType | null;
 	globalFinanceCurrency: string;
 	setGlobalFinanceCurrency: React.Dispatch<React.SetStateAction<string>>;
-	handleAddTransaction: (transaction: TransactionType) => void;
-	handleEditTransaction: (transaction: TransactionType) => void;
-	handleDeleteTransaction: (transaction: TransactionType) => void;
+	handleAddTransaction: (transaction: TransactionType) => Promise<void>;
+	handleEditTransaction: (transaction: TransactionType) => Promise<void>;
+	handleDeleteTransaction: (transaction: TransactionType) => Promise<void>;
 	isUpdateTransaction: boolean;
 	setIsUpdateTransaction: React.Dispatch<React.SetStateAction<boolean>>;
 	loadTransactions: () => Promise<void>;
+	/**
+	 * Convert an amount from its own currency into `globalFinanceCurrency`.
+	 * Returns null when no exchange rate is available (offline / unsupported).
+	 */
+	convertAmount: (amount: number, fromCurrency?: string | null) => number | null;
+	/** Sum transactions in the display currency, reporting unconvertible ones. */
+	convertTotal: (transactions: TransactionType[]) => {
+		total: number;
+		missingCurrencies: string[];
+	};
+	ratesLoading: boolean;
 }
 
 const FinanceContext = createContext<FinanceContextType | null>(null);
@@ -78,6 +124,81 @@ export const FinanceProvider = ({
 	);
 	const [showFinanceModal, setShowFinanceModal] = useState<boolean>(false);
 	const [showBalance, setShowBalance] = useState<boolean>(true);
+
+	// === Exchange rates for display-currency conversion ===
+	// One rate table per display currency (base), cached for offline use.
+	const [fxCache, setFxCache] = useState<FxCache>(() => readFxCache());
+	const [ratesLoading, setRatesLoading] = useState<boolean>(false);
+
+	useEffect(() => {
+		try {
+			localStorage.setItem(FX_CACHE_KEY, JSON.stringify(fxCache));
+		} catch (cacheError) {
+			console.error("Failed to persist FX cache:", cacheError);
+		}
+	}, [fxCache]);
+
+	useEffect(() => {
+		if (!isOnline) return;
+		const base = globalFinanceCurrency.toUpperCase();
+		const cached = fxCache[base];
+		if (cached && Date.now() - cached.fetchedAt < FX_TTL_MS) return;
+
+		let cancelled = false;
+		setRatesLoading(true);
+		fetchExchangeRate(base)
+			.then((data) => {
+				if (cancelled) return;
+				const rates = data?.rates;
+				if (rates && typeof rates === "object") {
+					setFxCache((prev) => ({
+						...prev,
+						[base]: {
+							rates: rates as Record<string, number>,
+							fetchedAt: Date.now(),
+						},
+					}));
+				}
+			})
+			.catch((ratesError) => {
+				console.error(`Failed to fetch FX rates for ${base}:`, ratesError);
+			})
+			.finally(() => {
+				if (!cancelled) setRatesLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [globalFinanceCurrency, isOnline, fxCache]);
+
+	const convertAmount = useCallback(
+		(amount: number, fromCurrency?: string | null): number | null =>
+			convertCurrencyAmount(
+				amount,
+				fromCurrency,
+				globalFinanceCurrency,
+				fxCache[globalFinanceCurrency.toUpperCase()]?.rates
+			),
+		[fxCache, globalFinanceCurrency]
+	);
+
+	const convertTotal = useCallback(
+		(txs: TransactionType[]) => {
+			let total = 0;
+			const missing = new Set<string>();
+			for (const t of txs) {
+				const converted = convertAmount(t.amount, t.currency);
+				if (converted === null) {
+					missing.add((t.currency || globalFinanceCurrency).toUpperCase());
+				} else {
+					total += converted;
+				}
+			}
+			return { total, missingCurrencies: Array.from(missing) };
+		},
+		[convertAmount, globalFinanceCurrency]
+	);
 
 	const defaultMonth = new Intl.DateTimeFormat("en-US", {
 		month: "long",
@@ -103,148 +224,222 @@ export const FinanceProvider = ({
 	const [isUpdateTransaction, setIsUpdateTransaction] =
 		useState<boolean>(false);
 
-	const handleAddTransaction = async (transaction: TransactionType) => {
-		setTransactions((prev) => [...prev, transaction]);
-		await saveTransactionToIndexedDB(transaction);
-
-		if (!isOnline) {
+	const enqueueTransactionOp = useCallback(
+		async (
+			userId: string,
+			transactionId: string,
+			type: "create" | "update" | "delete",
+			payload: TransactionType | { id: string }
+		) => {
 			await addToTransactionSyncQueue({
-				id: transaction.id,
-				type: "create",
+				userId,
+				transactionId,
+				type,
 				table: "transactions",
-				payload: transaction,
+				payload,
 				timestamp: Date.now(),
 			});
-			return;
-		}
+		},
+		[]
+	);
 
-		if (user) await addTransactionToSupabase(transaction, user);
-	};
+	const handleAddTransaction = useCallback(
+		async (transaction: TransactionType) => {
+			// Freeze the currency at entry time so later display-currency changes
+			// convert instead of relabelling historical amounts.
+			const record: TransactionType = {
+				...transaction,
+				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
+			};
+			setTransactions((prev) => [...prev, record]);
+			try {
+				await saveTransactionToIndexedDB(record);
+			} catch (cacheError) {
+				console.error("Failed to cache transaction locally:", cacheError);
+			}
 
-	const handleEditTransaction = async (transaction: TransactionType) => {
-		setTransactions((prev) =>
-			prev.map((t) => (t.id === transaction.id ? transaction : t))
-		);
-		await updateTransactionInIndexedDB(transaction);
+			if (!user) return;
 
-		if (!isOnline) {
-			await addToTransactionSyncQueue({
-				id: transaction.id,
-				type: "update",
-				table: "transactions",
-				payload: transaction,
-				timestamp: Date.now(),
-			});
-			return;
-		}
+			if (!isOnline) {
+				await enqueueTransactionOp(user.id, record.id, "create", record);
+				return;
+			}
 
-		if (user) await updateTransactionInSupabase(transaction, user);
-	};
+			try {
+				await addTransactionToSupabase(record, user);
+			} catch (syncError) {
+				console.error(
+					"Failed to sync new transaction — queued for retry:",
+					syncError
+				);
+				await enqueueTransactionOp(user.id, record.id, "create", record);
+				toast.error(
+					"Saved on this device — we'll sync it when the connection recovers."
+				);
+			}
+		},
+		[enqueueTransactionOp, globalFinanceCurrency, isOnline, user]
+	);
 
-	const handleDeleteTransaction = async (transaction: TransactionType) => {
-		setTransactions((prev) => prev.filter((t) => t.id !== transaction.id));
-		await deleteTransactionFromIndexedDB(transaction);
+	const handleEditTransaction = useCallback(
+		async (transaction: TransactionType) => {
+			const record: TransactionType = {
+				...transaction,
+				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
+			};
+			setTransactions((prev) =>
+				prev.map((t) => (t.id === record.id ? record : t))
+			);
+			try {
+				await updateTransactionInIndexedDB(record);
+			} catch (cacheError) {
+				console.error("Failed to update cached transaction:", cacheError);
+			}
 
-		if (!isOnline) {
-			await addToTransactionSyncQueue({
-				id: transaction.id,
-				type: "delete",
-				table: "transactions",
-				payload: transaction,
-				timestamp: Date.now(),
-			});
-			return;
-		}
+			if (!user) return;
 
-		if (user) await deleteTransactionFromSupabase(transaction.id, user);
-	};
+			if (!isOnline) {
+				await enqueueTransactionOp(user.id, record.id, "update", record);
+				return;
+			}
 
-	const processSyncQueue = async () => {
+			try {
+				await updateTransactionInSupabase(record, user);
+			} catch (syncError) {
+				console.error(
+					"Failed to sync transaction edit — queued for retry:",
+					syncError
+				);
+				await enqueueTransactionOp(user.id, record.id, "update", record);
+				toast.error(
+					"Change saved on this device — we'll sync it when the connection recovers."
+				);
+			}
+		},
+		[enqueueTransactionOp, globalFinanceCurrency, isOnline, user]
+	);
+
+	const handleDeleteTransaction = useCallback(
+		async (transaction: TransactionType) => {
+			setTransactions((prev) => prev.filter((t) => t.id !== transaction.id));
+			try {
+				await deleteTransactionFromIndexedDB(transaction.id);
+			} catch (cacheError) {
+				console.error("Failed to remove cached transaction:", cacheError);
+			}
+
+			if (!user) return;
+
+			if (!isOnline) {
+				await enqueueTransactionOp(user.id, transaction.id, "delete", {
+					id: transaction.id,
+				});
+				return;
+			}
+
+			try {
+				await deleteTransactionFromSupabase(transaction.id, user);
+			} catch (syncError) {
+				console.error(
+					"Failed to sync transaction deletion — queued for retry:",
+					syncError
+				);
+				await enqueueTransactionOp(user.id, transaction.id, "delete", {
+					id: transaction.id,
+				});
+				toast.error(
+					"Removed on this device — we'll finish syncing when the connection recovers."
+				);
+			}
+		},
+		[enqueueTransactionOp, isOnline, user]
+	);
+
+	// Flush queued transaction ops in insertion order; later ops for a
+	// transaction wait if an earlier op for it fails.
+	const processSyncQueue = useCallback(async () => {
+		if (!user || !isOnline) return;
+
 		const queue = await getTransactionSyncQueue();
+		const blockedTransactions = new Set<string>();
 
 		for (const op of queue) {
 			if (!isOnline) break;
+			if (op.userId !== user.id) continue; // another account's entries
+			if (blockedTransactions.has(op.transactionId)) continue;
 
 			let success = false;
 
 			try {
 				if (op.type === "create") {
 					const tx = op.payload as TransactionType;
-					const payload = {
-						id: tx.id,
-						transaction_type: tx.transactionType,
-						category: tx.category,
-						description: tx.description,
-						amount: tx.amount,
-						date: tx.date,
-						time: tx.time,
-						user_id: user?.id,
-					};
-					const { error } = await supabase.from(op.table).insert([payload]);
-					if (!error) success = true;
-				}
-
-				if (op.type === "update") {
-					const tx = op.payload as TransactionType;
-					const payload = {
-						transaction_type: tx.transactionType,
-						category: tx.category,
-						description: tx.description,
-						amount: tx.amount,
-						date: tx.date,
-						time: tx.time,
-						updated_at: new Date().toISOString(),
-					};
 					const { error } = await supabase
 						.from(op.table)
-						.update(payload)
-						.eq("id", tx.id)
-						.eq("user_id", user?.id);
+						.insert([buildTransactionInsertRow(tx, user.id)]);
 					if (!error) success = true;
-				}
-
-				if (op.type === "delete") {
-					const tx = op.payload as { id: string };
+					else console.error("Sync transaction create error:", error);
+				} else if (op.type === "update") {
+					const tx = op.payload as TransactionType;
+					const { error } = await supabase
+						.from(op.table)
+						.update(buildTransactionUpdateRow(tx))
+						.eq("id", tx.id)
+						.eq("user_id", user.id);
+					if (!error) success = true;
+					else console.error("Sync transaction update error:", error);
+				} else if (op.type === "delete") {
+					const payload = op.payload as { id: string };
 					const { error } = await supabase
 						.from(op.table)
 						.delete()
-						.eq("id", tx.id)
-						.eq("user_id", user?.id);
+						.eq("id", payload.id)
+						.eq("user_id", user.id);
 					if (!error) success = true;
+					else console.error("Sync transaction delete error:", error);
 				}
 			} catch (err) {
 				console.error("Offline transaction sync error:", err);
 			}
 
-			if (success) {
-				await removeFromSyncQueue(op.id);
+			if (success && typeof op.opId === "number") {
+				await removeFromSyncQueue(op.opId);
 			} else {
+				blockedTransactions.add(op.transactionId);
 				console.warn("Sync failed for transaction operation:", op);
 			}
 		}
-	};
+	}, [isOnline, user]);
 
-	const loadTransactions = async () => {
+	const loadTransactions = useCallback(async () => {
 		if (isOnline) {
 			await processSyncQueue();
 		}
 
 		let savedTransactions: TransactionType[] = [];
 		if (isOnline && user) {
-			savedTransactions = await fetchUserTransactionsFromSupabase(user);
-
-			// Update IndexedDB with Batch Write
-			await saveTransactionsToIndexedDB(savedTransactions);
+			try {
+				savedTransactions = await fetchUserTransactionsFromSupabase(user);
+				await saveTransactionsToIndexedDB(savedTransactions);
+			} catch (fetchError) {
+				console.error(
+					"Failed to fetch transactions from Supabase, using local cache:",
+					fetchError
+				);
+				savedTransactions = await getTransactionsFromIndexedDB();
+				toast.error("Couldn't refresh transactions — showing your saved copy.");
+			}
 		} else {
 			savedTransactions = await getTransactionsFromIndexedDB();
 		}
 
 		setTransactions(savedTransactions);
-	};
+	}, [isOnline, user, processSyncQueue]);
 
 	useEffect(() => {
-		if (user) loadTransactions();
-	}, [isOnline, user]);
+		if (user) {
+			void loadTransactions();
+		}
+	}, [user, loadTransactions]);
 
 	useEffect(() => {
 		localStorage.setItem("globalFinanceCurrency", globalFinanceCurrency);
@@ -268,6 +463,9 @@ export const FinanceProvider = ({
 		isUpdateTransaction,
 		setIsUpdateTransaction,
 		loadTransactions,
+		convertAmount,
+		convertTotal,
+		ratesLoading,
 	};
 
 	return (

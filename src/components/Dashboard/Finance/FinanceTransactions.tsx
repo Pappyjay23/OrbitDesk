@@ -61,7 +61,20 @@ const FinanceTransactions = ({
 		setTransactionToUpdate,
 		setIsUpdateTransaction,
 		handleDeleteTransaction,
+		convertAmount,
 	} = UseFinance();
+
+	const getDisplayAmount = (transaction: TransactionType) => {
+		const converted = convertAmount(transaction.amount, transaction.currency);
+		if (converted !== null) {
+			return { amount: converted, currency: globalFinanceCurrency.toUpperCase() };
+		}
+		// No rate available: show the original amount in its own currency
+		return {
+			amount: transaction.amount,
+			currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
+		};
+	};
 	const [showTransactionModal, setShowTransactionModal] = useState(false);
 	const [showDeleteTransactionModal, setShowDeleteTransactionModal] =
 		useState(false);
@@ -101,7 +114,9 @@ const FinanceTransactions = ({
 				)}
 			</div>
 			<div className='mt-2 text-sm flex flex-col gap-3 max-h-[300px] overflow-y-auto'>
-				{mappedTransactions.map((transaction, idx) => (
+				{mappedTransactions.map((transaction, idx) => {
+					const display = getDisplayAmount(transaction);
+					return (
 					<div
 						key={idx}
 						onClick={() => {
@@ -164,12 +179,13 @@ const FinanceTransactions = ({
 										: "text-destructive"
 								} text-center text-xs lg:text-sm`}>
 								{transactionType === "income" ? "+" : "-"}
-								{currencySymbols[globalFinanceCurrency]}
-								{formatReadableBalance(transaction.amount, true)}
+								{currencySymbols[display.currency] ?? `${display.currency} `}
+								{formatReadableBalance(display.amount, true)}
 							</span>
 						</div>
 					</div>
-				))}
+					);
+				})}
 				{mappedTransactions.length === 0 && (
 					<div
 						onClick={() => setShowFinanceModal(true)}

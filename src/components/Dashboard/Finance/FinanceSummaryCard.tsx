@@ -29,27 +29,29 @@ const FinanceSummaryCard = ({
 		selectedDropdownOption,
 		setSelectedDropdownOption,
 		transactions,
+		convertTotal,
 	} = UseFinance();
 
-	const totalIncome =
-		transactions
-			.filter(
-				(t) =>
-					t.transactionType === "income" &&
-					t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
-					t.date.split(" ")[2] === selectedDropdownOption.summaryYear
-			)
-			.reduce((sum, t) => sum + t.amount, 0) || 0;
+	const incomeTransactions = transactions.filter(
+		(t) =>
+			t.transactionType === "income" &&
+			t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
+			t.date.split(" ")[2] === selectedDropdownOption.summaryYear
+	);
+	const expenseTransactions = transactions.filter(
+		(t) =>
+			t.transactionType === "expense" &&
+			t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
+			t.date.split(" ")[2] === selectedDropdownOption.summaryYear
+	);
 
-	const totalExpense =
-		transactions
-			.filter(
-				(t) =>
-					t.transactionType === "expense" &&
-					t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
-					t.date.split(" ")[2] === selectedDropdownOption.summaryYear
-			)
-			.reduce((sum, t) => sum + t.amount, 0) || 0;
+	const { total: totalIncome, missingCurrencies: incomeMissing } =
+		convertTotal(incomeTransactions);
+	const { total: totalExpense, missingCurrencies: expenseMissing } =
+		convertTotal(expenseTransactions);
+	const missingCurrencies = Array.from(
+		new Set([...incomeMissing, ...expenseMissing])
+	);
 
 	const total = totalIncome - totalExpense;
 
@@ -110,6 +112,12 @@ const FinanceSummaryCard = ({
 					{showBalance ? <IoEyeOutline /> : <IoEyeOffOutline />}
 				</span>
 			</div>
+			{missingCurrencies.length > 0 && (
+				<p className='mt-2 text-[11px] text-foreground/70'>
+					Excludes transactions in {missingCurrencies.join(", ")} — no
+					exchange rate available yet.
+				</p>
+			)}
 			<div className='h-[1px] rounded-full w-full bg-foreground mb-3 mt-2'></div>
 			<div className='flex items-center justify-between gap-3'>
 				<div className=''>

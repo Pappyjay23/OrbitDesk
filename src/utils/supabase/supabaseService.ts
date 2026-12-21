@@ -63,57 +63,62 @@ export const deleteCityFromSupabase = async ({
 	if (error) throw error;
 };
 
+export const buildTransactionInsertRow = (
+	transaction: TransactionType,
+	userId: string
+) => ({
+	id: transaction.id,
+	transaction_type: transaction.transactionType,
+	category: transaction.category,
+	description: transaction.description,
+	amount: transaction.amount,
+	currency: transaction.currency
+		? transaction.currency.toUpperCase()
+		: null,
+	date: transaction.date,
+	time: transaction.time,
+	user_id: userId,
+});
+
+export const buildTransactionUpdateRow = (transaction: TransactionType) => ({
+	transaction_type: transaction.transactionType,
+	category: transaction.category,
+	description: transaction.description,
+	amount: transaction.amount,
+	currency: transaction.currency
+		? transaction.currency.toUpperCase()
+		: null,
+	date: transaction.date,
+	time: transaction.time,
+	updated_at: new Date().toISOString(),
+});
+
+/** Throws on failure so callers can queue the write and inform the user. */
 export const addTransactionToSupabase = async (
 	transaction: TransactionType,
 	user: User
 ) => {
 	if (!user) return;
 
-	const payload = {
-		id: transaction.id,
-		transaction_type: transaction.transactionType,
-		category: transaction.category,
-		description: transaction.description,
-		amount: transaction.amount,
-		date: transaction.date,
-		time: transaction.time,
-		user_id: user.id,
-	};
-
-	try {
-		const { error } = await supabase.from("transactions").insert([payload]);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error adding transaction:", err);
-	}
+	const { error } = await supabase
+		.from("transactions")
+		.insert([buildTransactionInsertRow(transaction, user.id)]);
+	if (error) throw error;
 };
 
+/** Throws on failure so callers can queue the write and inform the user. */
 export const updateTransactionInSupabase = async (
 	transaction: TransactionType,
 	user: User
 ) => {
 	if (!user) return;
 
-	const payload = {
-		transaction_type: transaction.transactionType,
-		category: transaction.category,
-		description: transaction.description,
-		amount: transaction.amount,
-		date: transaction.date,
-		time: transaction.time,
-		updated_at: new Date().toISOString(),
-	};
-
-	try {
-		const { error } = await supabase
-			.from("transactions")
-			.update(payload)
-			.eq("id", transaction.id)
-			.eq("user_id", user.id);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error editing transaction:", err);
-	}
+	const { error } = await supabase
+		.from("transactions")
+		.update(buildTransactionUpdateRow(transaction))
+		.eq("id", transaction.id)
+		.eq("user_id", user.id);
+	if (error) throw error;
 };
 
 export const deleteTransactionFromSupabase = async (
@@ -121,19 +126,18 @@ export const deleteTransactionFromSupabase = async (
 	user: User
 ) => {
 	if (!user) return;
-	try {
-		const { error } = await supabase
-			.from("transactions")
-			.delete()
-			.eq("id", transactionId)
-			.eq("user_id", user.id);
-		if (error) throw error;
-	} catch (err) {
-		console.error("Error deleting transaction:", err);
-	}
+
+	const { error } = await supabase
+		.from("transactions")
+		.delete()
+		.eq("id", transactionId)
+		.eq("user_id", user.id);
+	if (error) throw error;
 };
 
-export const fetchUserTransactionsFromSupabase = async (user: User) => {
+export const fetchUserTransactionsFromSupabase = async (
+	user: User
+): Promise<TransactionType[]> => {
 	if (!user) return [];
 
 	const { data, error } = await supabase
@@ -142,17 +146,15 @@ export const fetchUserTransactionsFromSupabase = async (user: User) => {
 		.eq("user_id", user.id)
 		.order("date", { ascending: false });
 
-	if (error) {
-		console.error("Error fetching:", error);
-		return [];
-	}
+	if (error) throw error;
 
-	return data.map((item) => ({
+	return (data ?? []).map((item) => ({
 		id: item.id,
 		transactionType: item.transaction_type,
-		category: item.category.split(" ").join("_"),
-		description: item.description,
+		category: (item.category ?? "").split(" ").join("_"),
+		description: item.description ?? "",
 		amount: item.amount,
+		currency: item.currency ?? undefined,
 		date: item.date,
 		time: item.time,
 	})) as TransactionType[];

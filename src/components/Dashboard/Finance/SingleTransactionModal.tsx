@@ -13,11 +13,37 @@ const SingleTransactionModal = ({
 	onClose: () => void;
 	selectedTransaction: TransactionTypeWithIcon | null;
 }) => {
-	const { globalFinanceCurrency } = UseFinance();
+	const { globalFinanceCurrency, convertAmount } = UseFinance();
 
-	const transactionDetails = {
+	const converted = selectedTransaction
+		? convertAmount(selectedTransaction.amount, selectedTransaction.currency)
+		: null;
+	const shownAmount = converted ?? selectedTransaction?.amount ?? 0;
+	const originalCurrency = selectedTransaction?.currency?.toUpperCase();
+	const shownCurrency =
+		converted === null && originalCurrency
+			? originalCurrency
+			: globalFinanceCurrency.toUpperCase();
+	const shownSymbol =
+		currencySymbols[shownCurrency] ?? `${shownCurrency} `;
+	const showOriginal =
+		Boolean(originalCurrency) &&
+		originalCurrency !== shownCurrency &&
+		converted !== null;
+
+	const transactionDetails: Record<string, string | undefined> = {
 		"Transaction Type": selectedTransaction?.transactionType,
-		Amount: selectedTransaction?.amount.toLocaleString(),
+		Amount: selectedTransaction
+			? `${shownSymbol}${shownAmount.toLocaleString("en-US", {
+					minimumFractionDigits: 2,
+					maximumFractionDigits: 2,
+			  })} ${shownCurrency}`
+			: undefined,
+		...(showOriginal
+			? {
+					"Original amount": `${selectedTransaction?.amount} ${originalCurrency}`,
+			  }
+			: {}),
 		Category: selectedTransaction?.category.split("_").join(" "),
 		Date: selectedTransaction?.date,
 		Time: selectedTransaction?.time,
@@ -34,6 +60,7 @@ const SingleTransactionModal = ({
 				{/* Close Button */}
 				<button
 					onClick={onClose}
+					aria-label='Close transaction details'
 					className='absolute top-3 right-3 text-foreground/60 text-foreground-60 hover:text-foreground transition-all cursor-pointer'>
 					<IoClose size={22} />
 				</button>
@@ -50,20 +77,26 @@ const SingleTransactionModal = ({
 								: "text-destructive"
 						}`}>
 						{selectedTransaction?.transactionType === "income" ? "+" : "-"}
-						{currencySymbols[globalFinanceCurrency]}
-						{formatReadableBalance(selectedTransaction?.amount || 0, true)}
+						{shownSymbol}
+						{formatReadableBalance(shownAmount, true)}
 					</p>
 					<p className='text-sm text-center w-[90%] max-h-[70px] overflow-auto'>
 						{selectedTransaction?.description}
 					</p>
+					{converted === null && originalCurrency && originalCurrency !== globalFinanceCurrency.toUpperCase() && (
+						<p className='text-[11px] text-foreground/60'>
+							Exchange rate unavailable — showing the original amount.
+						</p>
+					)}
 				</div>
 				<div className='border-foreground/15 border-foreground-15 text-sm px-4 border mt-4 rounded-[5px] flex flex-col gap-2'>
-					{transactionDetails &&
-						Object.entries(transactionDetails).map(([key, value], i) => (
+					{Object.entries(transactionDetails)
+						.filter(([, value]) => Boolean(value))
+						.map(([key, value], i, entries) => (
 							<div
-								key={i}
+								key={key}
 								className={`flex justify-between ${
-									Object.entries(transactionDetails).length - 1 !== i &&
+									entries.length - 1 !== i &&
 									"border-b border-foreground/15 border-foreground-15"
 								} py-3`}>
 								<p className='text-foreground/70 text-foreground-70'>{key}:</p>

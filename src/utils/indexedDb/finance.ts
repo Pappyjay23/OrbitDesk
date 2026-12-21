@@ -3,8 +3,12 @@ import { openDB } from "idb";
 
 type TransactionSyncAction = "create" | "update" | "delete";
 
-type TransactionSyncOperation = {
-	id: string;
+export type TransactionSyncOperation = {
+	/** Auto-incrementing key (assigned by IndexedDB) */
+	opId?: number;
+	/** Outbox entries are scoped to the user who created them */
+	userId: string;
+	transactionId: string;
 	type: TransactionSyncAction;
 	table: "transactions";
 	payload: TransactionType | { id: string };
@@ -13,19 +17,30 @@ type TransactionSyncOperation = {
 
 // Database name and stores
 const DB_NAME = "financeDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const TRANSACTIONS_STORE = "transactions";
-const TRANSACTION_SYNC_STORE = "transactionSyncQueue";
+const LEGACY_SYNC_STORE = "transactionSyncQueue";
+const TRANSACTION_OUTBOX_STORE = "transactionOutbox";
 
 // Initialize IndexedDB
 const initDB = async () => {
 	return openDB(DB_NAME, DB_VERSION, {
-		upgrade(db) {
+		upgrade(db, oldVersion) {
 			if (!db.objectStoreNames.contains(TRANSACTIONS_STORE)) {
 				db.createObjectStore(TRANSACTIONS_STORE, { keyPath: "id" });
 			}
-			if (!db.objectStoreNames.contains(TRANSACTION_SYNC_STORE)) {
-				db.createObjectStore(TRANSACTION_SYNC_STORE, { keyPath: "id" });
+			// Kept so existing databases keep opening; new outbox replaces its use
+			if (!db.objectStoreNames.contains(LEGACY_SYNC_STORE)) {
+				db.createObjectStore(LEGACY_SYNC_STORE, { keyPath: "id" });
+			}
+			if (
+				oldVersion < 2 &&
+				!db.objectStoreNames.contains(TRANSACTION_OUTBOX_STORE)
+			) {
+				db.createObjectStore(TRANSACTION_OUTBOX_STORE, {
+					keyPath: "opId",
+					autoIncrement: true,
+				});
 			}
 		},
 	});
@@ -61,22 +76,19 @@ export const saveTransactionToIndexedDB = async (
 	await db.put(TRANSACTIONS_STORE, transaction);
 };
 
+// Replace the local cache with the authoritative server list (even if empty).
 export const saveTransactionsToIndexedDB = async (
 	transactions: TransactionType[]
 ) => {
-	if (!transactions.length) return;
-
 	await ensureDBReady();
 	const db = await initDB();
 	const tx = db.transaction(TRANSACTIONS_STORE, "readwrite");
 	const store = tx.objectStore(TRANSACTIONS_STORE);
 
 	await store.clear();
-
 	for (const transaction of transactions) {
 		store.put(transaction);
 	}
-
 	await tx.done;
 };
 
@@ -84,62 +96,37 @@ export const updateTransactionInIndexedDB = async (
 	transaction: TransactionType
 ) => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	const tx = db.transaction(TRANSACTIONS_STORE, "readwrite");
-	const store = tx.objectStore(TRANSACTIONS_STORE);
-	const allTransactions = await store.getAll();
-
-	const updatedTransactions = allTransactions.map((t: TransactionType) =>
-		t.id === transaction.id ? transaction : t
-	);
-
-	await store.clear();
-	for (const transaction of updatedTransactions) {
-		await store.put(transaction);
-	}
-
-	await tx.done;
+	const db = await initDB();
+	await db.put(TRANSACTIONS_STORE, transaction);
 };
 
 export const deleteTransactionFromIndexedDB = async (
-	transaction: TransactionType
+	transactionId: string
 ) => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	const tx = db.transaction(TRANSACTIONS_STORE, "readwrite");
-	const store = tx.objectStore(TRANSACTIONS_STORE);
-	const allTransactions = await store.getAll();
-
-	const filteredTransactions = allTransactions.filter(
-		(t: TransactionType) => t.id !== transaction.id
-	);
-
-	await store.clear();
-	for (const transaction of filteredTransactions) {
-		await store.put(transaction);
-	}
-
-	await tx.done;
+	const db = await initDB();
+	await db.delete(TRANSACTIONS_STORE, transactionId);
 };
 
+// Ordered outbox: one row per operation, auto-increment key preserves order.
 export const addToTransactionSyncQueue = async (
-	operation: TransactionSyncOperation
+	operation: Omit<TransactionSyncOperation, "opId">
 ): Promise<void> => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	await db.put(TRANSACTION_SYNC_STORE, operation);
+	const db = await initDB();
+	await db.add(TRANSACTION_OUTBOX_STORE, operation);
 };
 
 export const getTransactionSyncQueue = async (): Promise<
 	TransactionSyncOperation[]
 > => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	return db.getAll(TRANSACTION_SYNC_STORE);
+	const db = await initDB();
+	return db.getAll(TRANSACTION_OUTBOX_STORE);
 };
 
-export const removeFromSyncQueue = async (id: string): Promise<void> => {
+export const removeFromSyncQueue = async (opId: number): Promise<void> => {
 	await ensureDBReady();
-	const db = await openDB(DB_NAME, DB_VERSION);
-	await db.delete(TRANSACTION_SYNC_STORE, id);
+	const db = await initDB();
+	await db.delete(TRANSACTION_OUTBOX_STORE, opId);
 };

@@ -58,9 +58,10 @@ const AddFinanceModal = ({
 		isUpdateTransaction,
 		setIsUpdateTransaction,
 		setTransactionToUpdate,
+		globalFinanceCurrency,
 	} = UseFinance();
 
-	const handleSubmit = () => {
+	const handleSubmit = async () => {
 		const result = transactionSchema.safeParse(formDetails);
 		if (!result.success) {
 			const fieldErrors: { [key: string]: string } = {};
@@ -83,10 +84,11 @@ const AddFinanceModal = ({
 					minute: "2-digit",
 				}),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
+				currency: globalFinanceCurrency.toUpperCase(),
 				transactionType: formDetails.transactionType.toLowerCase(),
 				category: formDetails.category.split(" ").join("_").toLocaleLowerCase(),
 			};
-			handleAddTransaction(newTransaction);
+			await handleAddTransaction(newTransaction);
 		} catch (err) {
 			console.error("Failed to add transaction:", err);
 		} finally {
@@ -106,7 +108,7 @@ const AddFinanceModal = ({
 		}
 	};
 
-	const handleEdit = () => {
+	const handleEdit = async () => {
 		const result = transactionSchema.safeParse(formDetails);
 		if (!result.success) {
 			const fieldErrors: { [key: string]: string } = {};
@@ -128,10 +130,14 @@ const AddFinanceModal = ({
 					minute: "2-digit",
 				}),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
+				// keep the original denomination when editing; legacy rows adopt the display currency
+				currency: (
+					transactionToUpdate?.currency || globalFinanceCurrency
+				).toUpperCase(),
 				transactionType: formDetails.transactionType.toLowerCase(),
 				category: formDetails.category.split(" ").join("_").toLocaleLowerCase(),
 			};
-			handleEditTransaction(updatedTransaction);
+			await handleEditTransaction(updatedTransaction);
 		} catch (err) {
 			console.error("Failed to add transaction:", err);
 		} finally {
