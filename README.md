@@ -25,7 +25,7 @@ The project focuses on efficiency and accessibility, utilizing a Progressive Web
 - **Cross-Border Tracking**: Manage workflows across different time zones and regions.
 - **Financial Suite**: Integrated currency conversion and live exchange rate tracking.
 - **PWA Ready**: Installable on desktop and mobile for a native-app feel.
-- **Real-time Sync**: Powered by Supabase to keep your data updated across all devices.
+- **Offline-first sync**: Changes are saved locally (IndexedDB) and synced to Supabase when you're online, with a per-device outbox that retries failed writes.
 
 
 ## How to run locally 💻
