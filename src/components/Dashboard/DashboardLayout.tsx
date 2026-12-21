@@ -50,56 +50,70 @@ const DashboardLayout = () => {
 
 	return (
 		<div className='h-svh flex'>
-			{/* Sidebar */}
-			<aside className='group hidden md:w-22 hover:md:w-54 border-r border-foreground/10 border-foreground-10 p-4 h-svh lg:flex flex-col transition-all duration-500 ease-in-out'>
-				<Link
-					to='/dashboard'
-					className='flex group-hover:flex-row flex-col items-center gap-1 mb-8 text-xs group-hover:text-sm'>
-					<img
-						src='/logo.webp'
-						alt='logo'
-						className={`w-8 h-8 border-2 rounded-full ${
-							isDarkTheme ? "border-foreground" : "border-gray-400"
-						}`}
-					/>
-					<span className='font-bold'>OrbitDesk</span>
-				</Link>
-
-				<nav className='gap-2 flex flex-col items-center'>
-					{navItems.map((item) => (
+			{/* Sidebar — fixed 88px rail; the expanded 216px panel overlays content on
+			    hover/focus so the dashboard never reflows. Inner content is laid out at
+			    a constant 216px width; only the panel width animates (200ms). */}
+			<aside className='group/sidebar relative hidden lg:block w-22 shrink-0 h-svh z-40'>
+				<div className='absolute left-0 top-0 bottom-0 w-22 group-hover/sidebar:w-54 group-focus-within/sidebar:w-54 overflow-hidden bg-background border-r border-foreground/10 h-svh transition-[width] duration-200 ease-out group-hover/sidebar:shadow-2xl group-focus-within/sidebar:shadow-2xl'>
+					<div className='w-54 h-full flex flex-col p-4'>
 						<Link
-							key={item.path}
-							to={item.path}
-							className={`flex items-center gap-2 px-4 py-2 rounded-md w-fit group-hover:w-full ${
-								isActive(item.path)
-									? "bg-foreground text-background"
-									: "hover:bg-foreground/10 hover:bg-foreground-10 transition-all duration-500 ease-in-out"
-							}`}>
-							<span>{item.icon}</span>
-							<span className='text-sm hidden group-hover:block truncate max-w[170px]'>
-								{item.label}
+							to='/dashboard'
+							className='flex items-center gap-2 pl-3 mb-8 w-full overflow-hidden'>
+							<img
+								src='/logo.webp'
+								alt='logo'
+								className={`w-8 h-8 shrink-0 border-2 rounded-full ${
+									isDarkTheme ? "border-foreground" : "border-gray-400"
+								}`}
+							/>
+							<span className='font-bold text-sm whitespace-nowrap opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+								OrbitDesk
 							</span>
 						</Link>
-					))}
-				</nav>
 
-				<div className='mt-auto w-full flex flex-col items-center gap-4'>
-					<div className='flex items-center gap-2 w-full justify-center group-hover:justify-start cursor-default'>
-						<Avatar />
-						<span className='hidden group-hover:block text-sm font-medium truncate max-w[170px]'>
-							{fullName}
-						</span>
+						<nav className='flex flex-col gap-2'>
+							{navItems.map((item) => (
+								<Link
+									key={item.path}
+									to={item.path}
+									aria-label={item.label}
+									className={`flex items-center gap-3 w-14 group-hover/sidebar:w-full group-focus-within/sidebar:w-full pl-4 pr-2 py-2 rounded-md overflow-hidden transition-[width,background-color,color] duration-200 ease-out ${
+										isActive(item.path)
+											? "bg-foreground text-background"
+											: "hover:bg-foreground/10"
+									}`}>
+									<span className='w-6 flex items-center justify-center shrink-0'>
+										{item.icon}
+									</span>
+									<span className='text-sm whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+										{item.label}
+									</span>
+								</Link>
+							))}
+						</nav>
+
+						<div className='mt-auto w-full flex flex-col gap-3'>
+							<div className='flex items-center gap-2 w-full pl-3 overflow-hidden'>
+								<div className='shrink-0'>
+									<Avatar />
+								</div>
+								<span className='text-sm font-medium whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+									{fullName}
+								</span>
+							</div>
+							<button
+								onClick={() => signOut()}
+								aria-label='Sign out'
+								className='w-14 group-hover/sidebar:w-full group-focus-within/sidebar:w-full active:scale-95 flex items-center gap-3 pl-4 pr-2 py-2 text-sm text-white bg-destructive rounded-md cursor-pointer overflow-hidden transition-[width,background-color] duration-200 ease-out'>
+								<span className='w-6 flex items-center justify-center shrink-0'>
+									<IoArrowUndoOutline />
+								</span>
+								<span className='whitespace-nowrap truncate opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150'>
+									Sign Out
+								</span>
+							</button>
+						</div>
 					</div>
-					<button
-						onClick={() => signOut()}
-						className='w-fit group-hover:w-full active:scale-95 flex justify-center items-center gap-2 px-4 py-2 text-sm text-white bg-destructive rounded-md cursor-pointer transition-all duration-500 ease-in-out'>
-						<span>
-							<IoArrowUndoOutline />
-						</span>
-						<span className='hidden group-hover:block text-sm truncate max-w[170px]'>
-							Sign Out
-						</span>
-					</button>
 				</div>
 			</aside>
 
