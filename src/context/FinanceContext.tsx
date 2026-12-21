@@ -426,7 +426,10 @@ export const FinanceProvider = ({
 					fetchError
 				);
 				savedTransactions = await getTransactionsFromIndexedDB();
-				toast.error("Couldn't refresh transactions — showing your saved copy.");
+				// Stable id so StrictMode/session refreshes collapse into one toast.
+				toast.error("Couldn't refresh transactions — showing your saved copy.", {
+					id: "transactions-refresh-error",
+				});
 			}
 		} else {
 			savedTransactions = await getTransactionsFromIndexedDB();

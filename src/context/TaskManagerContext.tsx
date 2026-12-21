@@ -303,7 +303,10 @@ export const TaskManagerProvider = ({
 					fetchError
 				);
 				savedTasks = await getTasksFromIndexedDB();
-				toast.error("Couldn't refresh tasks — showing your saved copy.");
+				// Stable id so StrictMode/session refreshes collapse into one toast.
+				toast.error("Couldn't refresh tasks — showing your saved copy.", {
+					id: "tasks-refresh-error",
+				});
 			}
 		} else {
 			savedTasks = await getTasksFromIndexedDB();
