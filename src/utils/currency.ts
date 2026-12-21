@@ -24,3 +24,16 @@ export const convertCurrencyAmount = (
 	}
 	return amount / rate;
 };
+
+/** Format a rate-table timestamp for UI labels, e.g. "Dec 21, 4:15 PM". */
+export const formatRateTimestamp = (
+	timestamp: number | null | undefined
+): string | null => {
+	if (!timestamp || !Number.isFinite(timestamp)) return null;
+	return new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	}).format(new Date(timestamp));
+};

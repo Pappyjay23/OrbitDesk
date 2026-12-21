@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { convertCurrencyAmount } from "@/utils/currency";
+import {
+	convertCurrencyAmount,
+	formatRateTimestamp,
+} from "@/utils/currency";
 
 // exchangerate-api /latest/EUR shape: 1 EUR = 1.07 USD, 1 EUR = 0.86 GBP
 const eurBaseRates = { EUR: 1, USD: 1.07, GBP: 0.86, JPY: 170 };
@@ -40,5 +43,22 @@ describe("convertCurrencyAmount", () => {
 		expect(
 			convertCurrencyAmount(Number.POSITIVE_INFINITY, "USD", "EUR", eurBaseRates)
 		).toBeNull();
+	});
+});
+
+describe("formatRateTimestamp", () => {
+	it("returns null when there is no timestamp", () => {
+		expect(formatRateTimestamp(null)).toBeNull();
+		expect(formatRateTimestamp(undefined)).toBeNull();
+		expect(formatRateTimestamp(0)).toBeNull();
+	});
+
+	it("formats a timestamp into a short date + time label", () => {
+		const label = formatRateTimestamp(
+			new Date(2026, 11, 21, 16, 15).getTime()
+		);
+		expect(label).toContain("Dec");
+		expect(label).toContain("21");
+		expect(label).toMatch(/4:15\sPM/);
 	});
 });

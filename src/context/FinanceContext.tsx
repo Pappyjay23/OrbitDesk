@@ -106,6 +106,8 @@ interface FinanceContextType {
 		missingCurrencies: string[];
 	};
 	ratesLoading: boolean;
+	/** When the cached rate table for the current display currency was fetched */
+	fxRatesUpdatedAt: number | null;
 }
 
 const FinanceContext = createContext<FinanceContextType | null>(null);
@@ -448,6 +450,9 @@ export const FinanceProvider = ({
 		localStorage.setItem("globalFinanceCurrency", globalFinanceCurrency);
 	}, [globalFinanceCurrency]);
 
+	const fxRatesUpdatedAt =
+		fxCache[globalFinanceCurrency.toUpperCase()]?.fetchedAt ?? null;
+
 	const values = {
 		transactions,
 		selectedDropdownOption,
@@ -469,6 +474,7 @@ export const FinanceProvider = ({
 		convertAmount,
 		convertTotal,
 		ratesLoading,
+		fxRatesUpdatedAt,
 	};
 
 	return (

@@ -5,6 +5,7 @@ import { UseFinance } from "@/context/FinanceContext";
 import { UseTheme } from "@/context/ThemeContext";
 import { formatReadableBalance, generateSmartYearOptions } from "@/utils";
 import { currencySymbols } from "@/utils/constants";
+import { formatRateTimestamp } from "@/utils/currency";
 import { IoEyeOffOutline, IoEyeOutline } from "react-icons/io5";
 import { MdOutlineArrowForward, MdOutlineArrowOutward } from "react-icons/md";
 import { Link } from "react-router-dom";
@@ -30,6 +31,8 @@ const FinanceSummaryCard = ({
 		setSelectedDropdownOption,
 		transactions,
 		convertTotal,
+		fxRatesUpdatedAt,
+		ratesLoading,
 	} = UseFinance();
 
 	const incomeTransactions = transactions.filter(
@@ -116,6 +119,13 @@ const FinanceSummaryCard = ({
 				<p className='mt-2 text-[11px] text-foreground/70'>
 					Excludes transactions in {missingCurrencies.join(", ")} — no
 					exchange rate available yet.
+				</p>
+			)}
+			{(fxRatesUpdatedAt || ratesLoading) && (
+				<p className='mt-1 text-[10px] text-foreground/60'>
+					{ratesLoading
+						? "Updating exchange rates…"
+						: `Exchange rates as of ${formatRateTimestamp(fxRatesUpdatedAt)}`}
 				</p>
 			)}
 			<div className='h-[1px] rounded-full w-full bg-foreground mb-3 mt-2'></div>

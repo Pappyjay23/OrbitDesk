@@ -13,6 +13,7 @@ import {
 	generateSmartYearOptions,
 	sortTransactions,
 } from "@/utils";
+import { formatRateTimestamp } from "@/utils/currency";
 import { UseTheme } from "@/context/ThemeContext";
 
 interface FinanceDetailsCardProps {
@@ -40,6 +41,7 @@ const FinanceDetailsCard = ({
 		transactions,
 		convertAmount,
 		convertTotal,
+		fxRatesUpdatedAt,
 	} = UseFinance();
 
 	const selectedMonth =
@@ -148,6 +150,11 @@ const FinanceDetailsCard = ({
 					</button>
 				)}
 			</div>
+			{fxRatesUpdatedAt && (
+				<p className='text-[10px] text-foreground/60 -mt-2 mb-2'>
+					Exchange rates as of {formatRateTimestamp(fxRatesUpdatedAt)}
+				</p>
+			)}
 			{missingCurrencies.length > 0 && (
 				<p className='text-[11px] text-foreground/70 -mt-1 mb-1'>
 					Excludes transactions in {missingCurrencies.join(", ")} — no exchange

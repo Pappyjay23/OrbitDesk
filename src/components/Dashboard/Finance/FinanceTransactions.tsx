@@ -65,15 +65,24 @@ const FinanceTransactions = ({
 	} = UseFinance();
 
 	const getDisplayAmount = (transaction: TransactionType) => {
+		const displayCurrency = globalFinanceCurrency.toUpperCase();
+		const originalCurrency = (
+			transaction.currency || globalFinanceCurrency
+		).toUpperCase();
 		const converted = convertAmount(transaction.amount, transaction.currency);
+
 		if (converted !== null) {
-			return { amount: converted, currency: globalFinanceCurrency.toUpperCase() };
+			return {
+				amount: converted,
+				currency: displayCurrency,
+				original:
+					originalCurrency !== displayCurrency
+						? { amount: transaction.amount, currency: originalCurrency }
+						: null,
+			};
 		}
 		// No rate available: show the original amount in its own currency
-		return {
-			amount: transaction.amount,
-			currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
-		};
+		return { amount: transaction.amount, currency: originalCurrency, original: null };
 	};
 	const [showTransactionModal, setShowTransactionModal] = useState(false);
 	const [showDeleteTransactionModal, setShowDeleteTransactionModal] =
@@ -172,16 +181,27 @@ const FinanceTransactions = ({
 									</span>
 								</div>
 							)}
-							<span
-								className={`${
-									transactionType === "income"
-										? "text-success"
-										: "text-destructive"
-								} text-center text-xs lg:text-sm`}>
-								{transactionType === "income" ? "+" : "-"}
-								{currencySymbols[display.currency] ?? `${display.currency} `}
-								{formatReadableBalance(display.amount, true)}
-							</span>
+							<div className='flex flex-col items-end gap-0.5 text-center'>
+								<span
+									className={`${
+										transactionType === "income"
+											? "text-success"
+											: "text-destructive"
+									} text-xs lg:text-sm`}>
+									{transactionType === "income" ? "+" : "-"}
+									{currencySymbols[display.currency] ?? `${display.currency} `}
+									{formatReadableBalance(display.amount, true)}
+								</span>
+								{display.original && (
+									<span className='text-[10px] text-foreground/60 whitespace-nowrap'>
+										{transactionType === "income" ? "+" : "-"}
+										{currencySymbols[display.original.currency] ??
+											`${display.original.currency} `}
+										{formatReadableBalance(display.original.amount, true)}{" "}
+										{display.original.currency}
+									</span>
+								)}
+							</div>
 						</div>
 					</div>
 					);
