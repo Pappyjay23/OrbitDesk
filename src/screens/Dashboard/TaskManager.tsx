@@ -62,7 +62,7 @@ const TaskManagerScreen = () => {
 		return () => {
 			navigator.serviceWorker?.removeEventListener("message", handleMessage);
 		};
-	}, [tasks]);
+	}, [tasks, setSelectedTask, setShowViewTaskModal]);
 
 	const isTaskInActiveFilter = (task: Task) => {
 		const today = stripTime(new Date());

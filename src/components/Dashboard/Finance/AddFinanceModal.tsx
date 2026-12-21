@@ -216,7 +216,14 @@ const AddFinanceModal = ({
 		} else if (isOpen && !isUpdateTransaction) {
 			setCurrency(globalFinanceCurrency.toUpperCase());
 		}
-	}, [isOpen]);
+	}, [
+		isOpen,
+		isUpdateTransaction,
+		transactionToUpdate,
+		globalFinanceCurrency,
+		setIsUpdateTransaction,
+		setTransactionToUpdate,
+	]);
 
 	const parsedAmount = Number(parseFormattedInput(formDetails.amount));
 	const hasPreviewAmount =

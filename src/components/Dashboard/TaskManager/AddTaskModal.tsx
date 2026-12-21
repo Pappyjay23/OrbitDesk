@@ -133,7 +133,7 @@ const AddTaskModal = ({
 
 			return () => clearTimeout(timer);
 		}
-	}, [isOpen]);
+	}, [isOpen, isAddTask, selectedTask, setIsAddTask]);
 
 	const handleEdit = async () => {
 		const syncedDetails = {

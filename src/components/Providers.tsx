@@ -15,35 +15,19 @@ import { BrowserRouter } from "react-router-dom";
 const ProvidersInner = ({ children }: { children: React.ReactNode }) => {
 	const { isOnline } = useNetworkStatus();
 	const { session } = UserAuth();
-
-	// const refreshAll = async () => {
-	// 	// await Promise.all([loadTimeZones(), loadTransactions()]);
-	// 	window.location.reload();
-	// };
-
-	// const handleRefresh = async () => {
-	// 	if (!isOnline) return;
-	// 	await refreshAll();
-	// };
+	const userId = session?.user?.id;
 
 	useEffect(() => {
-		if (!session?.user) return;
+		if (!userId) return;
 
-		subscribeToPushNotifications();
-	}, [session?.user?.id]);
+		void subscribeToPushNotifications();
+	}, [userId]);
 
 	if (!isOnline && !session) {
 		return <OfflineScreen />;
 	}
 
-	return (
-		// <PullToRefreshWrapper
-		// 	onRefresh={handleRefresh}
-		// 	// disabled={!isOnline} // Disable when offline
-		// >
-		<main className='flex-grow'>{children}</main>
-		// </PullToRefreshWrapper>
-	);
+	return <main className='flex-grow'>{children}</main>;
 };
 
 const Providers = ({ children }: { children: React.ReactNode }) => {

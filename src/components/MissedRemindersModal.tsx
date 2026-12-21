@@ -3,7 +3,7 @@ import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
 import { formatReadableDate, formatReadableTime } from "@/utils";
 import { formatTaskDeadline, getTaskDeadlineTime } from "@/utils/tasks";
 import { supabase } from "@/utils/supabase/supabaseClient";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
 
 interface MissedTask extends Task {
@@ -16,13 +16,7 @@ const MissedRemindersModal = () => {
 	const [missedReminders, setMissedReminders] = useState<MissedTask[]>([]);
 	const [isOpen, setIsOpen] = useState(false);
 
-	useEffect(() => {
-		if (session?.user) {
-			checkMissedReminders();
-		}
-	}, [session]);
-
-	const checkMissedReminders = async () => {
+	const checkMissedReminders = useCallback(async () => {
 		if (!session?.user) return;
 
 		const now = new Date();
@@ -91,7 +85,13 @@ const MissedRemindersModal = () => {
 		} catch (err) {
 			console.error("Error checking missed reminders:", err);
 		}
-	};
+	}, [session?.user]);
+
+	useEffect(() => {
+		if (session?.user) {
+			void checkMissedReminders();
+		}
+	}, [session?.user, checkMissedReminders]);
 
 	const acknowledgeReminder = async (taskId: string) => {
 		try {

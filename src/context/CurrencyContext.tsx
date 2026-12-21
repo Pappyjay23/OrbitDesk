@@ -94,11 +94,8 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 				const data = await fetchExchangeRate(fromCurrency);
 				const rate: number = data.rates[toCurrency];
 				setExchangeRate(rate);
-
-				if (fromAmount && !isNaN(Number(fromAmount))) {
-					const converted = parseFloat(fromAmount) * rate;
-					setToAmount(formatCalculatedAmount(converted));
-				}
+				// toAmount is recomputed by the conversion effect below when the
+				// rate changes, keeping this effect independent of fromAmount.
 			} catch (err) {
 				setError("Failed to fetch currency exchange rates");
 				toast.error(

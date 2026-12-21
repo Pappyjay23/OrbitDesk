@@ -54,39 +54,3 @@ export async function subscribeToPushNotifications() {
 
 	return true;
 }
-
-
-
-export async function checkForMissedReminders(userId: string) {
-	const now = new Date().toISOString();
-
-	const { data, error } = await supabase
-		.from("tasks")
-		.select("*")
-		.eq("user_id", userId)
-		.eq("has_reminder", true)
-		.eq("notification_acknowledged", false)
-		.eq("is_completed", false)
-		.lte("date", now.split("T")[0]) // Tasks from today or earlier
-		.order("date", { ascending: false })
-		.order("time", { ascending: false })
-		.limit(10);
-
-	if (error) {
-		console.error("Failed to fetch missed reminders:", error);
-		return [];
-	}
-
-	return data || [];
-}
-
-export async function acknowledgeNotification(taskId: string) {
-	const { error } = await supabase
-		.from("tasks")
-		.update({ notification_acknowledged: true })
-		.eq("id", taskId);
-
-	if (error) {
-		console.error("Failed to acknowledge notification:", error);
-	}
-}
