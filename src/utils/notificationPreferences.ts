@@ -1,5 +1,4 @@
 import type { User } from "@supabase/supabase-js";
-import { supabase } from "./supabase/supabaseClient";
 
 export const NOTIFICATION_LEAD_OPTIONS = [0, 5, 15, 30, 60] as const;
 export const NOTIFICATION_PREFERENCES_STORAGE_KEY =
@@ -79,6 +78,10 @@ export const cacheNotificationPreferences = (
 export const fetchNotificationPreferences = async (
 	user: User
 ): Promise<NotificationPreferences> => {
+	// Load the client lazily so importing the pure helpers never creates a
+	// Supabase client (and never requires VITE_SUPABASE_* at unit-test time).
+	const { supabase } = await import("./supabase/supabaseClient");
+
 	const { data, error } = await supabase
 		.from("notification_preferences")
 		.select("push_enabled, lead_minutes")
@@ -101,6 +104,7 @@ export const saveNotificationPreferences = async (
 	user: User,
 	preferences: NotificationPreferences
 ): Promise<NotificationPreferences> => {
+	const { supabase } = await import("./supabase/supabaseClient");
 	const normalized = normalizeNotificationPreferences(preferences);
 	const { error } = await supabase.from("notification_preferences").upsert(
 		{
