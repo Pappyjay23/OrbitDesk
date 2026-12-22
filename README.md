@@ -35,7 +35,8 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 - **Global task manager with push reminders & calendar export** - Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`). The task form has a searchable timezone picker and live preview; cards and details show the deadline in your local time with the original zone reference (e.g. `8:00 PM your time · Set for 2:00 PM EST`). Changing a task's timezone while editing converts the date/time to keep the same instant, while `Today`/`Upcoming`/`Overdue` filters follow your local calendar day. Single tasks (from details) and all dated tasks (from Task Manager) export as RFC 5545 `.ics` files with UTC events and optional reminders. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
 - **Focus mode ("your own world")** - a full-screen `/focus` workspace with no sidebar: choose **15 / 25 / 50 min** presets or a custom 1-180 minute duration (remembered across visits), run a countdown in fixed-slot `ClockTime` digits, and control your music (play/pause/next + current track) right there. `Escape` or "Back to dashboard" returns; no data is stored from focus sessions.
 - **Command palette** - press `Ctrl/⌘+K` (or click **Search** in the dashboard header) to jump between pages, find tasks by title/description/client/project and open their details, start Focus mode, or toggle the theme. Full keyboard navigation (`↑` `↓` `Enter` `Esc`), grouped results, and combobox/listbox accessibility; closing the palette with `Esc` does not also unpin the sidebar.
-- **Multi-currency finance tracker** — Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled.
+- **Multi-currency finance tracker** - Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled. A **Monthly insights** card summarises net cash flow, savings rate, top spending category and largest expense for the selected month, matching the summary totals and respecting the balance-hide toggle.
+- **Portable data export** - “Export my data (.zip)” in the command palette bundles `profile.json`, `preferences.json`, `tasks.json`, `transactions.json`, `cities.json` and `tasks.ics` into a valid ZIP using a dependency-free TypeScript archive writer.
 - **Fiat & crypto converter** — Live fiat conversion (exchangerate-api), real ECB historical daily rates via Frankfurter, and CoinGecko crypto prices/history with caching and retry/backoff.
 - **Offline-first PWA** — Installable, service-worker precache, offline fallback, IndexedDB caches per domain, ordered sync outboxes with automatic retry, and error-boundary protection.
 - **Security** — Supabase Auth (email + Google/GitHub OAuth), row-level security on every table with owner-only policies, `SECURITY DEFINER` RPCs with least-privilege grants, shared-secret-guarded Edge Function, and secrets in Vault (never in the repo).
@@ -84,7 +85,7 @@ flowchart LR
 - **Zod** — form validation
 - **Recharts** — finance & crypto charts
 - **vite-plugin-pwa + Workbox** — service worker, precache, runtime caching, push notifications
-- **Vitest** — 93 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, currency and clock rendering
+- **Vitest** — 102 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, currency and clock rendering
 - **GitHub Actions** — lint, typecheck, unit tests, production build
 
 ## 🧠 Engineering notes
@@ -185,7 +186,7 @@ npm run preview   # serve the production build
 | `npm run build` | `tsc -b` + production bundle |
 | `npm run lint` | ESLint (0 errors, 0 warnings) |
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
-| `npm test` | Vitest unit suite (93 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, currency, ClockTime) |
+| `npm test` | Vitest unit suite (102 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, currency, ClockTime) |
 | `npm run test:watch` | Vitest watch mode |
 | `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (10 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
@@ -200,7 +201,7 @@ src/
   components/     UI, modals, Dashboard widgets, ErrorBoundary, ui primitives
   context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
   screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
-  utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, tasks.ts, ics.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
+  utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
 supabase/
   functions/send-push-notifications/   Edge Function (v14)
   migrations/                          versioned SQL migrations
@@ -212,7 +213,7 @@ tests/unit/                            Vitest suites
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
 - Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state
-- Notification preferences, unified outbox + sync-status chip, finance insights, ZIP data export
+- Notification preferences, unified outbox + sync-status chip, generated Supabase types replacing hand-written row casts
 
 ## ✍ Credits
 

@@ -1,5 +1,6 @@
 import AddFinanceModal from "@/components/Dashboard/Finance/AddFinanceModal";
 import FinanceDetailsCard from "@/components/Dashboard/Finance/FinanceDetailsCard";
+import FinanceInsightsCard from "@/components/Dashboard/Finance/FinanceInsightsCard";
 import FinanceSummaryCard from "@/components/Dashboard/Finance/FinanceSummaryCard";
 import PieChartBreakdown from "@/components/ui/PieChartBreakdown";
 import { UseFinance } from "@/context/FinanceContext";
@@ -66,6 +67,10 @@ const FinanceScreen = () => {
 						)}
 					</div>
 				</div>
+				<FinanceInsightsCard
+					month={selectedDropdownOption.summaryMonth}
+					year={selectedDropdownOption.summaryYear}
+				/>
 				<div className='flex items-start flex-wrap gap-2 md:gap-5'>
 					<FinanceDetailsCard
 						title='Income'

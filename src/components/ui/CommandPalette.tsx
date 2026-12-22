@@ -1,7 +1,13 @@
 import { navItems } from "@/data/Navbar";
+import { UserAuth } from "@/context/AuthContext";
+import { UseFinance } from "@/context/FinanceContext";
 import { UseTaskManager } from "@/context/TaskManagerContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { UseWorldClock } from "@/context/WorldClockContext";
+import { buildOrbitDeskExport, downloadBytes } from "@/utils/dataExport";
 import { formatTaskDeadlineForViewer } from "@/utils/tasks";
+import { getViewerTimeZone } from "@/utils/timezone";
+import { toast } from "sonner";
 import {
 	useEffect,
 	useMemo,
@@ -14,6 +20,7 @@ import { createPortal } from "react-dom";
 import {
 	FiCheckSquare,
 	FiCornerDownLeft,
+	FiDownload,
 	FiMoon,
 	FiSearch,
 	FiSun,
@@ -38,6 +45,9 @@ const GROUP_ORDER: Group[] = ["Pages", "Actions", "Tasks"];
 const CommandPalette = () => {
 	const navigate = useNavigate();
 	const { tasks, setSelectedTask, setShowViewTaskModal } = UseTaskManager();
+	const { transactions, globalFinanceCurrency } = UseFinance();
+	const { timeZones } = UseWorldClock();
+	const { session, user } = UserAuth();
 	const { theme, toggleTheme } = UseTheme();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -139,8 +149,64 @@ const CommandPalette = () => {
 				keywords: "theme dark light appearance toggle mode",
 				run: toggleTheme,
 			},
+			{
+				id: "action-export-data",
+				group: "Actions",
+				label: "Export my data (.zip)",
+				hint: "Tasks, finance, cities + .ics backup",
+				icon: <FiDownload />,
+				keywords:
+					"export download backup data zip json ics privacy portability",
+				run: () => {
+					const result = buildOrbitDeskExport({
+						profile: {
+							id: session?.user?.id,
+							email: session?.user?.email,
+							firstName:
+								typeof user?.first_name === "string"
+									? user.first_name
+									: undefined,
+							lastName:
+								typeof user?.last_name === "string"
+									? user.last_name
+									: undefined,
+							fullName:
+								typeof user?.full_name === "string"
+									? user.full_name
+									: undefined,
+						},
+						tasks,
+						transactions,
+						cities: timeZones.map((zone) => ({
+							city: zone.city,
+							timezone: zone.timezone,
+							active: zone.active,
+							pinned: zone.pinned,
+						})),
+						preferences: {
+							theme,
+							viewerTimeZone: getViewerTimeZone(),
+							displayCurrency: globalFinanceCurrency,
+						},
+					});
+					downloadBytes(result.filename, result.bytes);
+					toast.success(
+						`Data export downloaded (${result.files.length} files)`
+					);
+				},
+			},
 		],
-		[navigate, theme, toggleTheme]
+		[
+			navigate,
+			theme,
+			toggleTheme,
+			tasks,
+			transactions,
+			timeZones,
+			globalFinanceCurrency,
+			session,
+			user,
+		]
 	);
 
 	const taskItems = useMemo<PaletteItem[]>(

@@ -425,6 +425,24 @@ test.describe("OrbitDesk smoke", () => {
 			)
 			.toBe(initialTheme);
 
+		// Export my data (.zip) runs from the palette and downloads a valid ZIP.
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("combobox").fill("export");
+		await expect(dialog.getByRole("option")).toHaveCount(1);
+		await expect(dialog.getByRole("option")).toContainText(
+			"Export my data (.zip)"
+		);
+		const [zipDownload] = await Promise.all([
+			page.waitForEvent("download"),
+			dialog.getByRole("combobox").press("Enter"),
+		]);
+		expect(zipDownload.suggestedFilename()).toMatch(
+			/^orbitdesk-export-\d{4}-\d{2}-\d{2}\.zip$/
+		);
+		const zipBytes = await readFile((await zipDownload.path()) as string);
+		expect(zipBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+
 		await page.keyboard.press("Control+k");
 		await expect(dialog).toBeVisible();
 		await page.keyboard.press("Escape");
