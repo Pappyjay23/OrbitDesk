@@ -59,11 +59,11 @@ const MusicPlayer = ({ setShowMusicPlayerModal }: MusicPlayerProps) => {
 	}, [isPlaying]);
 
 	return (
-		<div className='bg-foreground/12 bg-foreground-12 p-2 rounded-full flex items-center text-[1.2rem] shadow-sm'>
+		<div className='bg-foreground/12 bg-foreground-12 py-2 pr-2 pl-1 rounded-full flex items-center text-[1.2rem] shadow-sm'>
 			{/* Cover + Track Name */}
 			<div
 				onClick={() => setShowMusicPlayerModal(true)}
-				className='group relative flex items-center gap-2 bg-foreground/8 bg-foreground-8 hover:bg-foreground/15 hover:bg-foreground-15 active:scale-95 px-3 py-1 rounded-full transition-all cursor-pointer'>
+				className='group relative flex items-center gap-2 bg-foreground/8 bg-foreground-8 hover:bg-foreground/15 hover:bg-foreground-15 active:scale-95 pl-2 pr-3 py-1 rounded-full transition-all cursor-pointer'>
 				<div
 					ref={coverRef}
 					className='bg-white/50 border-[0.1px] border-white/5 rounded-full h-8 w-8 shadow-sm overflow-hidden'>
