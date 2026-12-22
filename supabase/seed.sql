@@ -57,10 +57,11 @@ begin
 	delete from public.transactions where user_id = demo_id;
 
 	-- 3. Cities for the world clock (home city is detected in the browser)
-	insert into public.cities (user_id, city, timezone) values
-		(demo_id, 'New York', 'America/New_York'),
-		(demo_id, 'London', 'Europe/London'),
-		(demo_id, 'Tokyo', 'Asia/Tokyo');
+	-- New York + London are pinned to the Home widget; Tokyo stays unpinned.
+	insert into public.cities (user_id, city, timezone, pinned) values
+		(demo_id, 'New York', 'America/New_York', true),
+		(demo_id, 'London', 'Europe/London', true),
+		(demo_id, 'Tokyo', 'Asia/Tokyo', false);
 
 	-- 4. Multi-currency transactions across the last few months
 	insert into public.transactions

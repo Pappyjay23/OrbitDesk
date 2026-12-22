@@ -15,6 +15,7 @@ export const syncCityToSupabase = async (city: ClockCity, user: User) => {
 				user_id: user.id,
 				city: city.city,
 				timezone: city.timezone,
+				pinned: city.pinned,
 			},
 		],
 		{
@@ -25,14 +26,35 @@ export const syncCityToSupabase = async (city: ClockCity, user: User) => {
 	if (error) throw error;
 };
 
+export const updateCityPinnedInSupabase = async ({
+	timezone,
+	pinned,
+	user,
+}: {
+	timezone: string;
+	pinned: boolean;
+	user: User;
+}) => {
+	if (!user) return;
+
+	const { error } = await supabase
+		.from("cities")
+		.update({ pinned })
+		.eq("user_id", user.id)
+		.eq("timezone", timezone);
+
+	if (error) throw error;
+};
+
 export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 	if (!user) return [];
 
 	const { data, error } = await supabase
 		.from("cities")
-		.select("city, timezone, created_at")
+		.select("city, timezone, created_at, pinned")
 		.eq("user_id", user.id)
-		.order("created_at", { ascending: true });
+		.order("created_at", { ascending: true })
+		.order("city", { ascending: true });
 
 	if (error) throw error;
 
@@ -42,6 +64,7 @@ export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 			city: d.city ?? "",
 			timezone: d.timezone as string,
 			active: false,
+			pinned: Boolean(d.pinned),
 		}));
 };
 

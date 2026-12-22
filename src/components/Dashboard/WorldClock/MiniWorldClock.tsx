@@ -1,12 +1,15 @@
 import ClockTime from "@/components/ui/ClockTime";
 import Skeleton from "@/components/ui/Skeleton";
 import { UseWorldClock } from "@/context/WorldClockContext";
-import { FiBriefcase, FiCoffee } from "react-icons/fi";
+import { getPinnedCities } from "@/utils/cityPins";
+import { FaThumbtack } from "react-icons/fa";
+import { FiBriefcase, FiCoffee, FiMapPin } from "react-icons/fi";
 import { IoIosArrowRoundForward } from "react-icons/io";
 import { Link } from "react-router-dom";
 
 const MiniWorldClock = () => {
 	const { currentRegion, timeZones } = UseWorldClock();
+	const pinnedCities = getPinnedCities(timeZones);
 
 	return (
 		<div className='flex flex-col gap-4 md:flex-row md:flex-wrap md:items-stretch md:gap-5'>
@@ -35,16 +38,21 @@ const MiniWorldClock = () => {
 					</span>
 				</div>
 			</div>
-			{timeZones.slice(1, 3).map((zone) => (
+			{pinnedCities.map((zone) => (
 				<div
 					key={zone.timezone}
+					data-city-card={zone.timezone}
+					data-pinned={zone.pinned ? "true" : "false"}
 					className={`p-4 pt-6 border border-foreground/20 border-foreground-20 rounded-lg flex flex-col justify-between gap-4 cursor-default relative w-full md:w-fit md:min-w-[15rem] md:shrink-0 ${
-						zone.active
+						zone.pinned
 							? "bg-foreground text-background font-bold"
 							: "font-medium"
 					}`}>
 					<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
-						<h3 className='break-words'>{zone.city}</h3>
+						<h3 className='flex min-w-0 items-center gap-1.5'>
+							<FaThumbtack className='shrink-0 text-[11px]' aria-hidden='true' />
+							<span className='break-words'>{zone.city}</span>
+						</h3>
 						<p className='text-xs opacity-70'>{zone.offsetLabel}</p>
 					</div>
 					{zone.time ? (
@@ -84,6 +92,21 @@ const MiniWorldClock = () => {
 					)}
 				</div>
 			))}
+			{pinnedCities.length === 0 && (
+				<Link
+					to='/dashboard/world-clock'
+					className='flex w-full items-center gap-3 rounded-lg border border-dashed border-foreground/25 p-4 text-left transition-colors hover:bg-foreground/5 md:w-fit md:min-w-[15rem] md:shrink-0'>
+					<span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/10'>
+						<FiMapPin className='text-base' />
+					</span>
+					<span className='flex min-w-0 flex-col'>
+						<span className='text-sm font-semibold'>Pin up to 2 cities</span>
+						<span className='text-xs text-foreground/60'>
+							Feature them on your Home screen
+						</span>
+					</span>
+				</Link>
+			)}
 			<div className='flex items-center md:self-center shrink-0'>
 				<Link
 					to='/dashboard/world-clock'

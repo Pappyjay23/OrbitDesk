@@ -249,4 +249,117 @@ test.describe("OrbitDesk smoke", () => {
 		const unpinned = await panel.boundingBox();
 		expect(unpinned!.width).toBeCloseTo(88, 0);
 	});
+
+	test("pinning two cities controls the Home cards, uses the white card style, persists and enforces the limit", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+
+		const homeCard = (tz: string) => page.locator(`[data-city-card="${tz}"]`);
+		await expect(homeCard("America/New_York")).toBeVisible();
+		await expect(homeCard("Europe/London")).toBeVisible();
+		await expect(homeCard("Asia/Tokyo")).toHaveCount(0);
+		expect(
+			await homeCard("America/New_York").getAttribute("class")
+		).toContain("bg-foreground");
+		expect(await homeCard("Europe/London").getAttribute("class")).toContain(
+			"bg-foreground"
+		);
+
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		const clockCard = (tz: string) => page.locator(`[data-city-card="${tz}"]`);
+		const isCityPatch = (response: { url: () => string; request: () => { method: () => string } }) =>
+			response.url().includes("/rest/v1/cities") &&
+			response.request().method() === "PATCH";
+
+		await expect(clockCard("America/New_York")).toHaveAttribute(
+			"data-pinned",
+			"true"
+		);
+		await expect(clockCard("Europe/London")).toHaveAttribute(
+			"data-pinned",
+			"true"
+		);
+		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+			"data-pinned",
+			"false"
+		);
+		expect(await clockCard("Europe/London").getAttribute("class")).toContain(
+			"bg-foreground"
+		);
+		expect(await clockCard("Asia/Tokyo").getAttribute("class")).not.toContain(
+			"bg-foreground"
+		);
+
+		// A third pinned city is blocked with a clear message.
+		await page.getByRole("button", { name: "Pin Tokyo to Home" }).click();
+		await expect(
+			page.getByText("You can pin up to 2 cities. Unpin one first.")
+		).toBeVisible();
+		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+			"data-pinned",
+			"false"
+		);
+
+		// Swap London for Tokyo and wait for both server writes.
+		const unpinLondon = page.waitForResponse(isCityPatch);
+		await page.getByRole("button", { name: "Unpin London from Home" }).click();
+		expect((await unpinLondon).ok()).toBeTruthy();
+		await expect(clockCard("Europe/London")).toHaveAttribute(
+			"data-pinned",
+			"false"
+		);
+
+		const pinTokyo = page.waitForResponse(isCityPatch);
+		await page.getByRole("button", { name: "Pin Tokyo to Home" }).click();
+		expect((await pinTokyo).ok()).toBeTruthy();
+		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+			"data-pinned",
+			"true"
+		);
+
+		// Home reflects the new pinned set and keeps it after a reload.
+		await page.goto("/dashboard", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(homeCard("America/New_York")).toBeVisible();
+		await expect(homeCard("Asia/Tokyo")).toBeVisible();
+		await expect(homeCard("Europe/London")).toHaveCount(0);
+		expect(await homeCard("Asia/Tokyo").getAttribute("class")).toContain(
+			"bg-foreground"
+		);
+
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(homeCard("Asia/Tokyo")).toBeVisible();
+		await expect(homeCard("Europe/London")).toHaveCount(0);
+
+		await page.setViewportSize({ width: 360, height: 780 });
+		const overflow = await page.evaluate(() => ({
+			scroll: document.documentElement.scrollWidth,
+			inner: window.innerWidth,
+		}));
+		expect(overflow.scroll).toBeLessThanOrEqual(overflow.inner + 1);
+		await page.setViewportSize({ width: 1280, height: 900 });
+
+		// Restore the seeded demo state: New York + London pinned.
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		const unpinTokyo = page.waitForResponse(isCityPatch);
+		await page.getByRole("button", { name: "Unpin Tokyo from Home" }).click();
+		expect((await unpinTokyo).ok()).toBeTruthy();
+		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+			"data-pinned",
+			"false"
+		);
+
+		const repinLondon = page.waitForResponse(isCityPatch);
+		await page.getByRole("button", { name: "Pin London to Home" }).click();
+		expect((await repinLondon).ok()).toBeTruthy();
+		await expect(clockCard("Europe/London")).toHaveAttribute(
+			"data-pinned",
+			"true"
+		);
+	});
 });

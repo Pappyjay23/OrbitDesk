@@ -12,7 +12,13 @@ import {
 	deleteCityFromSupabase,
 	fetchUserCities,
 	syncCityToSupabase,
+	updateCityPinnedInSupabase,
 } from "@/utils/supabase/supabaseService";
+import {
+	canPinMoreCities,
+	MAX_PINNED_CITIES,
+	toggleCityPin,
+} from "@/utils/cityPins";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { UserAuth } from "@/context/AuthContext";
 import { supabase } from "@/utils/supabase/supabaseClient";
@@ -29,6 +35,7 @@ export type ClockCity = {
 	city: string;
 	timezone: string;
 	active: boolean;
+	pinned: boolean;
 };
 
 /** View model: persisted city + display values derived from the current tick. */
@@ -54,13 +61,19 @@ type WorldClockContextType = {
 	loadTimeZones: () => Promise<void>;
 	handleAddCity: (tz: string) => Promise<void>;
 	handleDeleteCity: (timezone: string) => Promise<void>;
+	handleTogglePin: (timezone: string) => Promise<void>;
 };
 
 const WorldClockContext = createContext<WorldClockContextType | null>(null);
 
 const getHomeCity = (): ClockCity => {
 	const timezone = getViewerTimeZone();
-	return { city: getCityLabel(timezone), timezone, active: true };
+	return {
+		city: getCityLabel(timezone),
+		timezone,
+		active: true,
+		pinned: false,
+	};
 };
 
 export const WorldClockProvider = ({
@@ -82,16 +95,31 @@ export const WorldClockProvider = ({
 		setError(null);
 
 		try {
-			// 1. Flush queued deletions while online
+			// 1. Flush queued city deletions / pin changes while online
 			if (isOnline) {
 				const queue = await getDeleteSyncQueue();
 				for (const op of queue) {
-					if (op.type === "delete" && op.table === "cities") {
+					if (op.table !== "cities") continue;
+
+					if (op.type === "delete") {
 						const { error: deleteError } = await supabase
 							.from("cities")
 							.delete()
 							.match(op.payload);
 						if (!deleteError) {
+							await removeFromDeleteSyncQueue(op.timestamp);
+						}
+					} else if (op.type === "pin") {
+						const { error: pinError } = await supabase
+							.from("cities")
+							.update({ pinned: Boolean(op.payload.pinned) })
+							.match({
+								timezone: op.payload.timezone,
+								user_id: op.payload.user_id,
+							});
+						if (!pinError || pinError.code === "23514") {
+							// 23514 = another device already pinned 2 cities; drop
+							// the stale queued change instead of retrying forever.
 							await removeFromDeleteSyncQueue(op.timestamp);
 						}
 					}
@@ -130,6 +158,7 @@ export const WorldClockProvider = ({
 					city: saved.city || getCityLabel(timezone),
 					timezone,
 					active: false,
+					pinned: Boolean(saved.pinned),
 				});
 			}
 
@@ -222,6 +251,7 @@ export const WorldClockProvider = ({
 				city: getCityLabel(timezone),
 				timezone,
 				active: false,
+				pinned: canPinMoreCities(cities),
 			};
 
 			try {
@@ -283,6 +313,78 @@ export const WorldClockProvider = ({
 		[isOnline, user]
 	);
 
+	const handleTogglePin = useCallback(
+		async (timezone: string) => {
+			if (!user) return;
+
+			const result = toggleCityPin(cities, timezone);
+			if (!result.ok) {
+				if (result.reason === "limit") {
+					toast.info(
+						`You can pin up to ${MAX_PINNED_CITIES} cities. Unpin one first.`
+					);
+				}
+				return;
+			}
+
+			const target = cities.find((city) => city.timezone === timezone);
+			if (!target) return;
+			const nextPinned = result.nextPinned;
+
+			const applyLocal = async (pinned: boolean) => {
+				setCities((prev) =>
+					prev.map((city) =>
+						city.timezone === timezone ? { ...city, pinned } : city
+					)
+				);
+				await saveCityToIndexedDB({ ...target, pinned }).catch(
+					(cacheError) => {
+						console.error("Failed to cache pinned city locally:", cacheError);
+					}
+				);
+			};
+
+			const enqueuePin = () =>
+				addToDeleteSyncQueue({
+					type: "pin",
+					table: "cities",
+					payload: { timezone, user_id: user.id, pinned: nextPinned },
+					timestamp: Date.now(),
+				});
+
+			await applyLocal(nextPinned);
+
+			if (!isOnline) {
+				await enqueuePin();
+				toast.info("Saved offline — your pin will sync when you're back online.");
+				return;
+			}
+
+			try {
+				await updateCityPinnedInSupabase({
+					timezone,
+					pinned: nextPinned,
+					user,
+				});
+			} catch (pinError) {
+				console.error("Failed to update pinned city in Supabase:", pinError);
+				const code = (pinError as { code?: string } | null)?.code;
+				if (code === "23514") {
+					// Another device already has two pinned cities: restore the
+					// previous state instead of queueing an invalid retry.
+					await applyLocal(target.pinned);
+					toast.info(
+						`You can pin up to ${MAX_PINNED_CITIES} cities. Unpin one first.`
+					);
+				} else {
+					await enqueuePin();
+					toast.info("Couldn't sync the pin right now — we'll retry later.");
+				}
+			}
+		},
+		[cities, isOnline, user]
+	);
+
 	const currentRegion = useMemo(
 		() => timeZones.find((zone) => zone.active) ?? timeZones[0] ?? null,
 		[timeZones]
@@ -298,6 +400,7 @@ export const WorldClockProvider = ({
 				loadTimeZones,
 				handleAddCity,
 				handleDeleteCity,
+				handleTogglePin,
 			}}>
 			{children}
 		</WorldClockContext.Provider>

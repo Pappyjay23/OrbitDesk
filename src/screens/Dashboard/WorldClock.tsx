@@ -7,7 +7,13 @@ import { UseTheme } from "@/context/ThemeContext";
 import { UseWorldClock } from "@/context/WorldClockContext";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useState } from "react";
-import { FiBriefcase, FiCoffee, FiRefreshCw } from "react-icons/fi";
+import {
+	FiBriefcase,
+	FiCoffee,
+	FiMapPin,
+	FiRefreshCw,
+} from "react-icons/fi";
+import { FaThumbtack } from "react-icons/fa";
 import { HiOutlinePlusCircle } from "react-icons/hi";
 import { MdDeleteOutline } from "react-icons/md";
 import { toast } from "sonner";
@@ -29,6 +35,7 @@ const WorldClockScreen = () => {
 		loadTimeZones,
 		handleAddCity,
 		handleDeleteCity,
+		handleTogglePin,
 	} = UseWorldClock();
 
 	if (isLoading && timeZones.length === 0) return <LoadingScreen />;
@@ -120,8 +127,10 @@ const WorldClockScreen = () => {
 				{timeZones.map((zone) => (
 					<div
 						key={zone.timezone}
+						data-city-card={zone.timezone}
+						data-pinned={zone.pinned ? "true" : "false"}
 						className={`p-4 pt-6 border border-foreground/25 border-foreground-25 rounded-lg flex flex-col gap-3 cursor-default relative ${
-							zone.active
+							zone.active || zone.pinned
 								? "bg-foreground text-background font-bold"
 								: "font-medium"
 						} ${
@@ -130,7 +139,27 @@ const WorldClockScreen = () => {
 								: "shadow-lg"
 						}`}>
 						{!zone.active && (
-							<div className=' absolute top-3 right-4 flex justify-end text-[1.3rem]'>
+							<div className='absolute top-3 right-4 flex items-center gap-2.5 text-[1.3rem]'>
+								<button
+									type='button'
+									aria-label={
+										zone.pinned
+											? `Unpin ${zone.city} from Home`
+											: `Pin ${zone.city} to Home`
+									}
+									aria-pressed={zone.pinned}
+									className={`active:scale-90 transition-all duration-300 ease-in-out cursor-pointer ${
+										zone.pinned
+											? "text-background"
+											: "text-foreground/55 hover:text-foreground"
+									}`}
+									onClick={() => void handleTogglePin(zone.timezone)}>
+									{zone.pinned ? (
+										<FaThumbtack className='text-base' />
+									) : (
+										<FiMapPin className='text-[1.2rem]' />
+									)}
+								</button>
 								<button
 									aria-label={`Remove ${zone.city}`}
 									className='active:scale-90 transition-all duration-500 ease-in-out cursor-pointer'
@@ -143,7 +172,15 @@ const WorldClockScreen = () => {
 							</div>
 						)}
 						<div className='flex justify-between items-center gap-5 text-sm min-h-[50px]'>
-							<h3 className='break-words'>{zone.city}</h3>
+							<div className='min-w-0'>
+								<h3 className='break-words'>{zone.city}</h3>
+								{zone.pinned && (
+									<span className='mt-1 inline-flex items-center gap-1 rounded-full bg-background/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider'>
+										<FaThumbtack className='text-[9px]' />
+										Pinned
+									</span>
+								)}
+							</div>
 							<p className='text-xs opacity-70 text-right'>{zone.timezone}</p>
 						</div>
 

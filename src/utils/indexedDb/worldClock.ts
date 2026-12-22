@@ -1,15 +1,16 @@
 import type { ClockCity } from "@/context/WorldClockContext";
 import { openDB } from "idb";
 
-type DeleteSyncPayload = {
+type CitySyncPayload = {
 	timezone: string;
 	user_id: string;
+	pinned?: boolean;
 };
 
-type DeleteSyncOperation = {
-	type: "delete";
+type CitySyncOperation = {
+	type: "delete" | "pin";
 	table: "cities";
-	payload: DeleteSyncPayload;
+	payload: CitySyncPayload;
 	timestamp: number;
 };
 
@@ -84,14 +85,14 @@ export const deleteCityFromIndexedDB = async (timezone: string) => {
 };
 
 export const addToDeleteSyncQueue = async (
-	operation: DeleteSyncOperation
+	operation: CitySyncOperation
 ): Promise<void> => {
 	await ensureDBReady();
 	const db = await initDB();
 	await db.put(DELETE_SYNC_STORE, operation);
 };
 
-export const getDeleteSyncQueue = async (): Promise<DeleteSyncOperation[]> => {
+export const getDeleteSyncQueue = async (): Promise<CitySyncOperation[]> => {
 	await ensureDBReady();
 	const db = await initDB();
 	return db.getAll(DELETE_SYNC_STORE);
