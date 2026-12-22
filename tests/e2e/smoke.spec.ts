@@ -6,12 +6,15 @@ import { test, expect, type Page } from "@playwright/test";
  */
 
 async function dismissNotificationPrompt(page: Page) {
-	const close = page.locator("div.fixed.inset-0.z-\\[999\\] button").first();
+	const overlay = page.locator("div.fixed.inset-0.z-\\[999\\]").first();
+	const close = overlay.locator("button").first();
 	try {
-		if (await close.isVisible({ timeout: 1500 })) {
-			await close.click({ force: true });
-			await page.waitForTimeout(500);
-		}
+		await close.waitFor({ state: "visible", timeout: 2500 });
+		// Let the bottom sheet finish sliding in (its close button sits below the
+		// viewport while animating), close it, then wait for the backdrop to go.
+		await page.waitForTimeout(450);
+		await close.evaluate((el) => (el as HTMLElement).click());
+		await overlay.waitFor({ state: "detached", timeout: 2500 });
 	} catch {
 		// Prompt did not appear (permission already granted/not shown).
 	}
@@ -79,12 +82,15 @@ test.describe("OrbitDesk smoke", () => {
 		expect(collapsed).not.toBeNull();
 		expect(collapsed!.width).toBeCloseTo(88, 0);
 
-		await page.getByRole("link", { name: "World Clock" }).hover();
+		// force: true skips Playwright's stability wait, which otherwise races with
+		// the expansion this very hover triggers (the link widens mid-animation).
+		const worldClockLink = page.getByRole("link", { name: "World Clock" });
+		await worldClockLink.hover({ force: true });
 		await page.waitForTimeout(350);
 		const hovered = await panel.boundingBox();
 		expect(hovered!.width).toBeCloseTo(216, 0);
 
-		await page.getByRole("link", { name: "World Clock" }).click();
+		await worldClockLink.click();
 		await page.waitForURL("**/dashboard/world-clock");
 		await page.mouse.move(900, 500);
 		await page.waitForTimeout(350);
