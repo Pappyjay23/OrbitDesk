@@ -8,23 +8,23 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 
 ## 📸 Snapshots
 
-![OrbitDesk dashboard — dark theme](docs/screenshots/dashboard-dark.jpg)
+![OrbitDesk Home dashboard — dark desktop](docs/screenshots/home.jpg)
 
-| World Clock | Finance Tracker |
+| World Clock + Meeting Planner | Finance Tracker + Monthly Insights |
 | --- | --- |
-| ![World Clock](docs/screenshots/world-clock.jpg) | ![Finance Tracker](docs/screenshots/finance.jpg) |
+| ![World Clock and Meeting Planner](docs/screenshots/world-clock.jpg) | ![Finance Tracker](docs/screenshots/finance.jpg) |
 
-| Task Manager | Currency Converter | Landing |
-| --- | --- | --- |
-| ![Task Manager](docs/screenshots/tasks.jpg) | ![Currency Converter](docs/screenshots/currency.jpg) | ![Landing page](docs/screenshots/landing.jpg) |
+| Currency & Exchange | Task Manager |
+| --- | --- |
+| ![Currency Exchange](docs/screenshots/currency.jpg) | ![Task Manager](docs/screenshots/tasks.jpg) |
 
-<p align="center">
-  <img src="docs/screenshots/mobile-dashboard.jpg" width="260" alt="OrbitDesk dashboard on mobile" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/mobile-landing.jpg" width="260" alt="OrbitDesk landing page on mobile" />
-</p>
+| Command Palette | Focus Mode |
+| --- | --- |
+| ![Command palette](docs/screenshots/command-palette.jpg) | ![Focus mode](docs/screenshots/focus.jpg) |
 
-> Screenshots captured from the running app in dark mode, signed in through the one-click **Try the live demo** flow.
+![OrbitDesk landing page](docs/screenshots/landing.jpg)
+
+> All screenshots are desktop dark-mode captures (1440px, normal view) from the running app, signed in through the one-click **Try the live demo** flow and regenerated with `npm run screenshots`. **[Browse the full desktop screenshot gallery →](docs/screenshots/README.md)** for meeting planner close-up, task timezone picker, task details, notification preferences, sync status, loader and more.
 
 ## ✨ Features
 
@@ -194,6 +194,7 @@ npm run preview   # serve the production build
 | `npm run test:watch` | Vitest watch mode |
 | `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (13 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, offline ordering, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
+| `npm run screenshots` | Build, start preview on port 4174, sign into the seeded demo and regenerate the full desktop dark-mode gallery in `docs/screenshots/` (restores temporary state; uses Chrome via Playwright) |
 
 CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
 
@@ -206,6 +207,8 @@ src/
   context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
   screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
   utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, cityOrder.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, notificationPreferences.ts, outbox.ts, outboxEvents.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
+  scripts/        capture-screenshots.mjs (regenerates docs/screenshots/)
+  docs/           screenshots/ (full gallery + gallery README)
 supabase/
   functions/send-push-notifications/   Edge Function (v14)
   migrations/                          versioned SQL migrations

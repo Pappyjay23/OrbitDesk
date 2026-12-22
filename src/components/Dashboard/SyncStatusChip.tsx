@@ -193,7 +193,7 @@ const SyncStatusChip = () => {
 				)}
 				<span className='hidden sm:inline'>{statusLabel}</span>
 				{pending > 0 && (
-					<span className='inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground/15 px-1 text-[10px] font-bold'>
+					<span className='inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground/15 px-1 text-[10px] font-bold sm:hidden'>
 						{pending}
 					</span>
 				)}
