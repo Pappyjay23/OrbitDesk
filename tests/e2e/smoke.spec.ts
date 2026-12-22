@@ -43,6 +43,32 @@ test.describe("OrbitDesk smoke", () => {
 		await expect(
 			page.getByRole("link", { name: "World Clock" })
 		).toBeVisible();
+		// Focus entry lives in the left header slot, not inside the music pill.
+		await expect(
+			page.getByRole("link", { name: "Open focus mode" })
+		).toBeVisible();
+	});
+
+	test("focus page opens from the dashboard header and runs a custom session", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await page.getByRole("link", { name: "Open focus mode" }).click();
+		await page.waitForURL("**/focus");
+		await expect(
+			page.getByRole("heading", { name: "Your own world" })
+		).toBeVisible();
+
+		await page.getByRole("button", { name: "15 min" }).click();
+		await expect(page.locator('[role="timer"]')).toHaveText("15:00");
+
+		await page.getByRole("button", { name: "Start focus" }).click();
+		await page.waitForTimeout(1300);
+		await expect(page.locator('[role="timer"]')).not.toHaveText("15:00");
+		await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+		await page.keyboard.press("Escape");
+		await page.waitForURL("**/dashboard");
 	});
 
 	test("clock digits use equal fixed-width slots and the card stays put while ticking", async ({

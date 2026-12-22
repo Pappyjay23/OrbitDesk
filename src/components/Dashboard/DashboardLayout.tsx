@@ -306,8 +306,16 @@ const DashboardLayout = () => {
 					</div>
 				)}
 				<div className='flex items-center gap-2 justify-between'>
-					<div
-						className={`hidden [@media(min-width:500px)]:flex [@media(min-width:500px)]:ml-8 [@media(min-width:500px)]:-mt-8 [@media(min-width:1000px)]:ml-0! [@media(min-width:1000px)]:mt-0! justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
+					<div className='flex items-center gap-2'>
+						<Link
+							to='/focus'
+							aria-label='Open focus mode'
+							className='flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors hover:bg-foreground/10'>
+							<MdOutlineTimer className='text-base' />
+							<span className='hidden sm:inline'>Focus</span>
+						</Link>
+						<div
+							className={`hidden [@media(min-width:500px)]:flex [@media(min-width:500px)]:ml-8 [@media(min-width:500px)]:-mt-8 [@media(min-width:1000px)]:ml-0! [@media(min-width:1000px)]:mt-0! justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
           ${
 						!isOnline
 							? "opacity-100 translate-y-0 bg-red-500/5 border-red-500/20 text-red-500"
@@ -326,16 +334,10 @@ const DashboardLayout = () => {
 								<span>Back Online</span>
 							</>
 						)}
+						</div>
 					</div>
 					<div className='relative z-50 bg-foreground/5 bg-foreground-5 border-foreground/10 border-foreground-10 border shadow-md backdrop-blur-md mb-3 rounded-full p-2 flex justify-between items-center text-xs ml-auto w-fit'>
 						<div className='flex items-center gap-2 md:gap-3'>
-							<Link
-								to='/focus'
-								aria-label='Open focus mode'
-								className='flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold hover:bg-foreground/10 transition-colors'>
-								<MdOutlineTimer className='text-base' />
-								<span className='hidden sm:inline'>Focus</span>
-							</Link>
 							<MusicPlayer setShowMusicPlayerModal={setShowMusicPlayerModal} />
 							<div className='[@media(max-width:330px)]:hidden bg-foreground rounded-full h-8 w-8 shadow-sm flex items-center justify-center font-bold text-sm text-background overflow-hidden cursor-default'>
 								<Avatar />
