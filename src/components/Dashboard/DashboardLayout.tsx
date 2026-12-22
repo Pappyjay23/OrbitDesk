@@ -305,12 +305,12 @@ const DashboardLayout = () => {
 						</button>
 					</div>
 				)}
-				<div className='flex items-center gap-2 justify-between'>
+				<div className='flex flex-wrap items-center gap-2 justify-between'>
 					<div className='flex items-center gap-2'>
 						<Link
 							to='/focus'
 							aria-label='Open focus mode'
-							className='flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors hover:bg-foreground/10'>
+							className='mb-3 flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors hover:bg-foreground/10'>
 							<MdOutlineTimer className='text-base' />
 							<span className='hidden sm:inline'>Focus</span>
 						</Link>
