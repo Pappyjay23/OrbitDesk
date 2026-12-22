@@ -146,7 +146,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 				}
 			} catch (err) {
 				console.error("Crypto fetch error:", err);
-				toast.error("Failed to fetch crypto list");
 
 				const fallbackCryptos: CryptoCurrency[] = [
 					{
@@ -218,9 +217,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 				}
 			} catch (err) {
 				setError("Failed to fetch crypto exchange rate");
-				toast.error(
-					"Failed to fetch crypto exchange rates. Come back online to get updated rates."
-				);
 				setPrice(null);
 				console.error(err);
 			} finally {

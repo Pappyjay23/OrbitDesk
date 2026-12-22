@@ -11,7 +11,6 @@ import {
 } from "@/api/endpoints/currencyExchange";
 import { currencyToCountryCode } from "@/utils/constants";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
-import { toast } from "sonner";
 import {
 	formatCalculatedAmount,
 	formatNumberForDisplay,
@@ -99,9 +98,6 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 				// rate changes, keeping this effect independent of fromAmount.
 			} catch (err) {
 				setError("Failed to fetch currency exchange rates");
-				toast.error(
-					"Failed to fetch currency exchange rates. Come back online to get updated rates."
-				);
 				console.error(err);
 			} finally {
 				setLoading(false);
