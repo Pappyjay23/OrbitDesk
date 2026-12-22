@@ -19,13 +19,15 @@ const formatDateParam = (date: Date) =>
 		date.getDate()
 	).padStart(2, "0")}`;
 
-export const fetchCurrencies = async () => {
-	const res = await currencyExchangeClient.get("/USD");
-	return res.data;
+export type UsdRatesResponse = {
+	base?: string;
+	date?: string;
+	rates?: Record<string, number>;
 };
 
-export const fetchExchangeRate = async (fromCurrency: string) => {
-	const res = await currencyExchangeClient.get(`/${fromCurrency}`);
+/** Single canonical USD-based rate table shared by Converter + Finance. */
+export const fetchUsdRates = async (): Promise<UsdRatesResponse> => {
+	const res = await currencyExchangeClient.get("/USD");
 	return res.data;
 };
 

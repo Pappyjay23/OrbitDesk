@@ -2,6 +2,7 @@ import { AuthContextProvider, UserAuth } from "@/context/AuthContext";
 import { CryptoProvider } from "@/context/CryptoContext";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { FinanceProvider } from "@/context/FinanceContext";
+import { FxRatesProvider } from "@/context/FxRatesContext";
 import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { TaskManagerProvider } from "@/context/TaskManagerContext";
 import { ThemeProvider } from "@/context/ThemeContext";
@@ -35,19 +36,21 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
 		<BrowserRouter>
 			<AuthContextProvider>
 				<ThemeProvider>
-					<MusicPlayerProvider>
-						<WorldClockProvider>
-							<CurrencyProvider>
-								<CryptoProvider>
-									<FinanceProvider>
-										<TaskManagerProvider>
-											<ProvidersInner>{children}</ProvidersInner>
-										</TaskManagerProvider>
-									</FinanceProvider>
-								</CryptoProvider>
-							</CurrencyProvider>
-						</WorldClockProvider>
-					</MusicPlayerProvider>
+					<FxRatesProvider>
+						<MusicPlayerProvider>
+							<WorldClockProvider>
+								<CurrencyProvider>
+									<CryptoProvider>
+										<FinanceProvider>
+											<TaskManagerProvider>
+												<ProvidersInner>{children}</ProvidersInner>
+											</TaskManagerProvider>
+										</FinanceProvider>
+									</CryptoProvider>
+								</CurrencyProvider>
+							</WorldClockProvider>
+						</MusicPlayerProvider>
+					</FxRatesProvider>
 				</ThemeProvider>
 			</AuthContextProvider>
 		</BrowserRouter>

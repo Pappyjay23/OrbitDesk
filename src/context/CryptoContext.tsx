@@ -2,14 +2,15 @@ import {
 	createContext,
 	useContext,
 	useEffect,
+	useMemo,
 	useState,
 	useRef,
 	type ReactNode,
 } from "react";
 import { toast } from "sonner";
 import type { Currency } from "./CurrencyContext";
+import { UseFxRates } from "./FxRatesContext";
 import { currencyToCountryCode } from "@/utils/constants";
-import { fetchCurrencies } from "@/api/endpoints/currencyExchange";
 import {
 	formatCalculatedAmount,
 	formatNumberForDisplay,
@@ -71,6 +72,17 @@ interface CryptoContextType {
 const CryptoContext = createContext<CryptoContextType | null>(null);
 
 export const CryptoProvider = ({ children }: { children: ReactNode }) => {
+	const { usdRates } = UseFxRates();
+	const fiatCurrencies = useMemo<Currency[]>(
+		() =>
+			Object.keys(usdRates ?? {})
+				.sort()
+				.map((code) => ({
+					name: code,
+					countryCode: currencyToCountryCode[code],
+				})),
+		[usdRates]
+	);
 	const [cryptos, setCryptos] = useState<CryptoCurrency[]>([]);
 	const [fromCrypto, setFromCrypto] = useState("bitcoin");
 	const [toCurrency, setToCurrency] = useState("USD");
@@ -86,7 +98,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 	const [error, setError] = useState<string | null>(null);
 	const [trend, setTrend] = useState<"up" | "down" | "neutral">("neutral");
 	const [percentageChange, setPercentageChange] = useState(0);
-	const [fiatCurrencies, setFiatCurrencies] = useState<Currency[]>([]);
 
 	// Cache to avoid redundant requests
 	const priceCache = useRef<Map<string, { price: number; timestamp: number }>>(
@@ -97,25 +108,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 	// Debounced crypto/currency changes to reduce API calls
 	const debouncedFromCrypto = useDebounce(fromCrypto, 500);
 	const debouncedToCurrency = useDebounce(toCurrency, 500);
-
-	// === Fetch Fiat Currencies ===
-	useEffect(() => {
-		const fetchAllCurrencies = async () => {
-			try {
-				const data = await fetchCurrencies();
-				const currencyList: Currency[] = Object.keys(data.rates).map(
-					(code) => ({
-						name: code,
-						countryCode: currencyToCountryCode[code],
-					})
-				);
-				setFiatCurrencies(currencyList);
-			} catch (err) {
-				console.error("Failed to fetch currencies:", err);
-			}
-		};
-		fetchAllCurrencies();
-	}, []);
 
 	// === Fetch top cryptos with error handling ===
 	useEffect(() => {
