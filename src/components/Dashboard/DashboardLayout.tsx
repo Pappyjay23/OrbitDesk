@@ -289,7 +289,7 @@ const DashboardLayout = () => {
 			</div>
 
 			{/* Main Content */}
-			<main className='flex-1 p-4 lg:p-6 pt-16 [@media(min-width:500px)]:pt-3 overflow-hidden flex flex-col'>
+			<main className='flex-1 p-4 lg:p-6 pt-16 overflow-hidden flex flex-col'>
 				{isDemoWorkspace && (
 					<div className='mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-foreground/15 bg-foreground/5 px-4 py-2 text-xs'>
 						<span>
@@ -315,7 +315,7 @@ const DashboardLayout = () => {
 							<span className='hidden sm:inline'>Focus</span>
 						</Link>
 						<div
-							className={`hidden [@media(min-width:500px)]:flex [@media(min-width:500px)]:ml-8 [@media(min-width:500px)]:-mt-8 [@media(min-width:1000px)]:ml-0! [@media(min-width:1000px)]:mt-0! justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
+							className={`hidden [@media(min-width:500px)]:flex justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
           ${
 						!isOnline
 							? "opacity-100 translate-y-0 bg-red-500/5 border-red-500/20 text-red-500"

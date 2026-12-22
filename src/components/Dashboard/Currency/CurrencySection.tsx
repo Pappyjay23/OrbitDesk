@@ -144,15 +144,15 @@ const CurrencySection = () => {
 
 	return (
 		<div
-			className={`flex h-full flex-1 flex-col rounded-2xl border border-foreground/20 p-4 md:p-5 ${
+			className={`flex h-full min-w-0 flex-1 flex-col rounded-2xl border border-foreground/20 p-3.5 sm:p-5 ${
 				isDark
 					? "bg-foreground/[0.03] shadow-[inset_0_2px_10px_rgba(255,255,255,0.10),0_2px_8px_rgba(0,0,0,0.16)]"
 					: "bg-background shadow-lg"
 			}`}>
 			{/* Header */}
 			<div className='mb-4 flex items-center gap-3'>
-				<div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background'>
-					<FiRefreshCw className='text-lg' />
+				<div className='flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground text-background sm:h-10 sm:w-10'>
+					<FiRefreshCw className='text-base sm:text-lg' />
 				</div>
 				<div>
 					<h1 className='text-base font-bold leading-tight md:text-lg'>
@@ -164,25 +164,27 @@ const CurrencySection = () => {
 				</div>
 			</div>
 
-			{/* Converter */}
-			<div className='flex flex-col items-stretch gap-3 sm:flex-row sm:items-center'>
-				<label className='flex flex-1 flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3.5 py-3 transition-colors focus-within:border-foreground/50'>
+			{/* Converter — stacked Send / Swap / Get so it scales from 320px up */}
+			<div className='flex flex-col gap-2'>
+				<label className='flex flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3 py-2.5 transition-colors focus-within:border-foreground/50 sm:px-3.5 sm:py-3'>
 					<span className='text-[11px] font-semibold uppercase tracking-wider text-foreground/55'>
 						You send
 					</span>
-					<div className='flex items-center justify-between gap-3'>
-						<CurrencyDropdown
-							value={fromCurrency}
-							onChange={setFromCurrency}
-							currencies={currencies}
-						/>
+					<div className='flex items-center gap-2'>
+						<div className='shrink-0'>
+							<CurrencyDropdown
+								value={fromCurrency}
+								onChange={setFromCurrency}
+								currencies={currencies}
+							/>
+						</div>
 						<input
 							type='text'
 							value={displayAmount}
 							onChange={handleFromAmountChange}
 							placeholder='1.00'
 							aria-label={`Amount in ${fromCurrency}`}
-							className='min-w-0 flex-1 bg-transparent text-right text-2xl font-bold outline-none md:text-[1.75rem]'
+							className='w-0 min-w-0 flex-1 bg-transparent text-right text-lg font-bold outline-none sm:text-xl lg:text-2xl'
 						/>
 					</div>
 				</label>
@@ -191,42 +193,42 @@ const CurrencySection = () => {
 					type='button'
 					onClick={handleSwap}
 					aria-label='Swap currencies'
-					className='mx-auto shrink-0 cursor-pointer rounded-full bg-foreground p-3 text-background shadow-md transition-transform duration-300 hover:rotate-180 active:scale-95'>
-					<ImLoop2 className='text-base' />
+					className='mx-auto shrink-0 cursor-pointer rounded-full bg-foreground p-2.5 text-background shadow-md transition-transform duration-300 hover:rotate-180 active:scale-95'>
+					<ImLoop2 className='text-sm' />
 				</button>
 
-				<label className='flex flex-1 flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3.5 py-3 transition-colors focus-within:border-foreground/50'>
+				<label className='flex flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3 py-2.5 transition-colors focus-within:border-foreground/50 sm:px-3.5 sm:py-3'>
 					<span className='text-[11px] font-semibold uppercase tracking-wider text-foreground/55'>
 						You get
 					</span>
-					<div className='flex items-center justify-between gap-3'>
-						<CurrencyDropdown
-							value={toCurrency}
-							onChange={setToCurrency}
-							currencies={currencies}
-						/>
-						<div className='flex min-w-0 items-center gap-1.5'>
-							<input
-								type='text'
-								value={toAmount}
-								readOnly
-								placeholder='0.00'
-								aria-label={`Converted amount in ${toCurrency}`}
-								className='min-w-0 w-full bg-transparent text-right text-2xl font-bold outline-none md:text-[1.75rem]'
+					<div className='flex items-center gap-2'>
+						<div className='shrink-0'>
+							<CurrencyDropdown
+								value={toCurrency}
+								onChange={setToCurrency}
+								currencies={currencies}
 							/>
-							<button
-								type='button'
-								onClick={handleCopy}
-								disabled={!toAmount}
-								aria-label='Copy converted amount'
-								className='shrink-0 cursor-pointer rounded-full p-1.5 text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground disabled:cursor-default disabled:opacity-30'>
-								{copied ? (
-									<FiCheck className='text-emerald-400' />
-								) : (
-									<FiCopy />
-								)}
-							</button>
 						</div>
+						<input
+							type='text'
+							value={toAmount}
+							readOnly
+							placeholder='0.00'
+							aria-label={`Converted amount in ${toCurrency}`}
+							className='w-0 min-w-0 flex-1 bg-transparent text-right text-lg font-bold outline-none sm:text-xl lg:text-2xl'
+						/>
+						<button
+							type='button'
+							onClick={handleCopy}
+							disabled={!toAmount}
+							aria-label='Copy converted amount'
+							className='shrink-0 cursor-pointer rounded-full p-1.5 text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground disabled:cursor-default disabled:opacity-30'>
+							{copied ? (
+								<FiCheck className='text-emerald-400' />
+							) : (
+								<FiCopy />
+							)}
+						</button>
 					</div>
 				</label>
 			</div>

@@ -59,7 +59,7 @@ const MusicPlayer = ({ setShowMusicPlayerModal }: MusicPlayerProps) => {
 	}, [isPlaying]);
 
 	return (
-		<div className='bg-foreground/12 bg-foreground-12 py-2 pr-2 pl-1 rounded-full flex items-center text-[1.2rem] shadow-sm'>
+		<div className='bg-foreground/12 bg-foreground-12 p-2 rounded-full flex items-center text-[1.2rem] shadow-sm'>
 			{/* Cover + Track Name */}
 			<div
 				onClick={() => setShowMusicPlayerModal(true)}

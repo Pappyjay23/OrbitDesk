@@ -71,6 +71,63 @@ test.describe("OrbitDesk smoke", () => {
 		await page.waitForURL("**/dashboard");
 	});
 
+	test("currency page and home dashboard stay inside small and tablet viewports", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+
+		// Small phone: currency cards (fiat + crypto) must not overflow, and the
+		// copy button must stay inside the "You get" field.
+		await page.setViewportSize({ width: 360, height: 780 });
+		await page.goto("/dashboard/currency", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.waitForTimeout(2500);
+
+		const docOverflow = await page.evaluate(() => ({
+			scroll: document.documentElement.scrollWidth,
+			inner: window.innerWidth,
+		}));
+		expect(docOverflow.scroll).toBeLessThanOrEqual(docOverflow.inner + 1);
+
+		const youGet = page.locator("label:has-text('You get')").first();
+		const copyBtn = page
+			.getByRole("button", { name: "Copy converted amount" })
+			.first();
+		const fieldBox = await youGet.boundingBox();
+		const copyBox = await copyBtn.boundingBox();
+		expect(fieldBox).not.toBeNull();
+		expect(copyBox).not.toBeNull();
+		expect(copyBox!.x + copyBox!.width).toBeLessThanOrEqual(
+			fieldBox!.x + fieldBox!.width + 0.5
+		);
+
+		// Tablet: home dashboard with demo banner must not overlap the fixed
+		// mobile menu button (banner sits below the 48px top bar) and must not
+		// scroll horizontally.
+		await page.setViewportSize({ width: 768, height: 1024 });
+		await page.goto("/dashboard", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.waitForTimeout(1500);
+		const tablet = await page.evaluate(() => {
+			const banner = document.querySelector("main strong")?.closest("div");
+			const menu = document.querySelector("header button[aria-label='Open menu']");
+			const br = banner?.getBoundingClientRect();
+			const mr = menu?.getBoundingClientRect();
+			return {
+				scroll: document.documentElement.scrollWidth,
+				inner: window.innerWidth,
+				bannerTop: br?.top ?? null,
+				menuBottom: mr ? mr.bottom : null,
+			};
+		});
+		expect(tablet.scroll).toBeLessThanOrEqual(tablet.inner + 1);
+		expect(tablet.bannerTop).not.toBeNull();
+		expect(tablet.menuBottom).not.toBeNull();
+		expect(tablet.bannerTop!).toBeGreaterThanOrEqual(
+			tablet.menuBottom! - 0.5
+		);
+	});
+
 	test("clock digits use equal fixed-width slots and the card stays put while ticking", async ({
 		page,
 	}) => {
