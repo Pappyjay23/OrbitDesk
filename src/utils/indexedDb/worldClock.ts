@@ -1,24 +1,25 @@
 import type { ClockCity } from "@/context/WorldClockContext";
+import { notifyOutboxChanged } from "@/utils/outboxEvents";
 import { openDB } from "idb";
 
-type CitySyncPayload = {
+export type CitySyncOperation = {
+	/** Auto-incrementing key (assigned by IndexedDB) */
+	opId?: number;
+	/** Outbox entries are scoped to the user who created them */
+	userId: string;
 	timezone: string;
-	user_id: string;
-	pinned?: boolean;
-};
-
-type CitySyncOperation = {
 	type: "delete" | "pin";
 	table: "cities";
-	payload: CitySyncPayload;
+	payload: { pinned?: boolean };
 	timestamp: number;
 };
 
 // Database name and stores
 const DB_NAME = "worldClockDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const CITIES_STORE = "cities";
-const DELETE_SYNC_STORE = "deleteSyncQueue";
+const LEGACY_DELETE_SYNC_STORE = "deleteSyncQueue";
+const CITY_OUTBOX_STORE = "cityOutbox";
 
 // Initialize IndexedDB
 const initDB = async () => {
@@ -27,8 +28,18 @@ const initDB = async () => {
 			if (!db.objectStoreNames.contains(CITIES_STORE)) {
 				db.createObjectStore(CITIES_STORE, { keyPath: "timezone" });
 			}
-			if (!db.objectStoreNames.contains(DELETE_SYNC_STORE)) {
-				db.createObjectStore(DELETE_SYNC_STORE, { keyPath: "timestamp" });
+			// Kept so existing databases keep opening; the ordered cityOutbox
+			// replaces the legacy timestamp-keyed deleteSyncQueue.
+			if (!db.objectStoreNames.contains(LEGACY_DELETE_SYNC_STORE)) {
+				db.createObjectStore(LEGACY_DELETE_SYNC_STORE, {
+					keyPath: "timestamp",
+				});
+			}
+			if (!db.objectStoreNames.contains(CITY_OUTBOX_STORE)) {
+				db.createObjectStore(CITY_OUTBOX_STORE, {
+					keyPath: "opId",
+					autoIncrement: true,
+				});
 			}
 		},
 	});
@@ -84,24 +95,25 @@ export const deleteCityFromIndexedDB = async (timezone: string) => {
 	await db.delete(CITIES_STORE, timezone);
 };
 
-export const addToDeleteSyncQueue = async (
-	operation: CitySyncOperation
+// Ordered city outbox: one row per operation, auto-increment key preserves order.
+export const addToCityOutbox = async (
+	operation: Omit<CitySyncOperation, "opId">
 ): Promise<void> => {
 	await ensureDBReady();
 	const db = await initDB();
-	await db.put(DELETE_SYNC_STORE, operation);
+	await db.add(CITY_OUTBOX_STORE, operation);
+	notifyOutboxChanged();
 };
 
-export const getDeleteSyncQueue = async (): Promise<CitySyncOperation[]> => {
+export const getCitySyncQueue = async (): Promise<CitySyncOperation[]> => {
 	await ensureDBReady();
 	const db = await initDB();
-	return db.getAll(DELETE_SYNC_STORE);
+	return db.getAll(CITY_OUTBOX_STORE);
 };
 
-export const removeFromDeleteSyncQueue = async (
-	timestamp: number
-): Promise<void> => {
+export const removeFromCityOutbox = async (opId: number): Promise<void> => {
 	await ensureDBReady();
 	const db = await initDB();
-	await db.delete(DELETE_SYNC_STORE, timestamp);
+	await db.delete(CITY_OUTBOX_STORE, opId);
+	notifyOutboxChanged();
 };

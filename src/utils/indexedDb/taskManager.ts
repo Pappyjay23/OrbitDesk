@@ -1,4 +1,5 @@
 import type { Task } from "@/context/TaskManagerContext";
+import { notifyOutboxChanged } from "@/utils/outboxEvents";
 import { openDB } from "idb";
 
 type TaskSyncAction = "create" | "update" | "delete";
@@ -105,6 +106,7 @@ export const addToTaskSyncQueue = async (
 	await ensureDBReady();
 	const db = await initDB();
 	await db.add(TASK_OUTBOX_STORE, operation);
+	notifyOutboxChanged();
 };
 
 export const getTaskSyncQueue = async (): Promise<TaskSyncOperation[]> => {
@@ -117,4 +119,5 @@ export const removeFromTaskSyncQueue = async (opId: number): Promise<void> => {
 	await ensureDBReady();
 	const db = await initDB();
 	await db.delete(TASK_OUTBOX_STORE, opId);
+	notifyOutboxChanged();
 };

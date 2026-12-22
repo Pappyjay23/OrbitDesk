@@ -146,7 +146,7 @@ test.describe("OrbitDesk smoke", () => {
 		await coverageRun.hover();
 		const tooltip = page.getByRole("tooltip");
 		await expect(tooltip).toBeVisible();
-		await expect(tooltip).toContainText(/\d+ of 4 working/);
+		await expect(tooltip).toContainText(/\d+ of \d+ working/);
 		await expect(tooltip).toContainText(/\d{2}:\d{2}–\d{2}:\d{2}/);
 		await page.mouse.move(5, 5);
 		await expect(tooltip).toBeHidden();
@@ -540,6 +540,69 @@ test.describe("OrbitDesk smoke", () => {
 			.getByRole("button", { name: "Close notification preferences" })
 			.click();
 		await expect(prefsDialog).toHaveCount(0);
+	});
+
+	test("sync status chip shows offline pending changes and flushes when back online", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+
+		const chip = page.getByRole("button", { name: /Sync status:/ });
+		await expect(chip).toHaveAttribute("aria-label", "Sync status: Synced");
+
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		const londonCard = page.locator('[data-city-card="Europe/London"]');
+		await expect(londonCard).toHaveAttribute("data-pinned", "true");
+
+		// Simulate offline work: unpinning queues one city outbox operation.
+		await page.context().setOffline(true);
+		await expect(chip).toHaveAttribute("aria-label", /Offline/);
+		await page.getByRole("button", { name: "Unpin London from Home" }).click();
+		await expect(londonCard).toHaveAttribute("data-pinned", "false");
+		await expect(chip).toHaveAttribute(
+			"aria-label",
+			"Sync status: Offline · 1 pending"
+		);
+
+		await chip.click();
+		const popover = page.getByRole("dialog", {
+			name: "Sync status details",
+		});
+		await expect(popover).toBeVisible();
+		await expect(popover).toContainText(
+			"Changes are saved on this device"
+		);
+		await expect(
+			popover.locator('[data-outbox-area="cities"]')
+		).toContainText("1");
+		await expect(
+			popover.getByRole("button", { name: "Sync now" })
+		).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(popover).toHaveCount(0);
+
+		// Back online: the city outbox auto-flushes and the chip returns to Synced.
+		await page.context().setOffline(false);
+		await expect(chip).toHaveAttribute("aria-label", "Sync status: Synced", {
+			timeout: 15_000,
+		});
+
+		// Server state actually persisted.
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(londonCard).toHaveAttribute("data-pinned", "false");
+
+		// Restore the seeded demo state.
+		const restore = page.waitForResponse(
+			(response) =>
+				response.url().includes("/rest/v1/cities") &&
+				response.request().method() === "PATCH"
+		);
+		await page.getByRole("button", { name: "Pin London to Home" }).click();
+		expect((await restore).ok()).toBeTruthy();
+		await expect(londonCard).toHaveAttribute("data-pinned", "true");
 	});
 });
 

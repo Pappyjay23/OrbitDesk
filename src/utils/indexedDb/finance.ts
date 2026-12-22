@@ -1,4 +1,5 @@
 import type { TransactionType } from "@/context/FinanceContext";
+import { notifyOutboxChanged } from "@/utils/outboxEvents";
 import { openDB } from "idb";
 
 type TransactionSyncAction = "create" | "update" | "delete";
@@ -115,6 +116,7 @@ export const addToTransactionSyncQueue = async (
 	await ensureDBReady();
 	const db = await initDB();
 	await db.add(TRANSACTION_OUTBOX_STORE, operation);
+	notifyOutboxChanged();
 };
 
 export const getTransactionSyncQueue = async (): Promise<
@@ -129,4 +131,5 @@ export const removeFromSyncQueue = async (opId: number): Promise<void> => {
 	await ensureDBReady();
 	const db = await initDB();
 	await db.delete(TRANSACTION_OUTBOX_STORE, opId);
+	notifyOutboxChanged();
 };

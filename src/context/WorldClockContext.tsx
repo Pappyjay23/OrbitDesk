@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
-	addToDeleteSyncQueue,
+	addToCityOutbox,
 	deleteCityFromIndexedDB,
 	getCitiesFromIndexedDB,
-	getDeleteSyncQueue,
-	removeFromDeleteSyncQueue,
+	getCitySyncQueue,
+	removeFromCityOutbox,
 	saveCitiesToIndexedDB,
 	saveCityToIndexedDB,
 } from "@/utils/indexedDb/worldClock";
@@ -95,33 +95,48 @@ export const WorldClockProvider = ({
 		setError(null);
 
 		try {
-			// 1. Flush queued city deletions / pin changes while online
-			if (isOnline) {
-				const queue = await getDeleteSyncQueue();
-				for (const op of queue) {
-					if (op.table !== "cities") continue;
+			// 1. Flush queued city deletions / pin changes in order while online.
+			// If an op for a city fails, later ops for that city wait for the
+			// next flush so delete/pin ordering can't be overtaken.
+			if (isOnline && user) {
+				const queue = await getCitySyncQueue();
+				const blockedCities = new Set<string>();
 
+				for (const op of queue) {
+					if (op.userId !== user.id) continue; // another account's entries
+					if (blockedCities.has(op.timezone)) continue;
+
+					let success = false;
 					if (op.type === "delete") {
 						const { error: deleteError } = await supabase
 							.from("cities")
 							.delete()
-							.match(op.payload);
-						if (!deleteError) {
-							await removeFromDeleteSyncQueue(op.timestamp);
+							.eq("user_id", user.id)
+							.eq("timezone", op.timezone);
+						if (deleteError) {
+							console.error("Sync city delete error:", deleteError);
+						} else {
+							success = true;
 						}
 					} else if (op.type === "pin") {
 						const { error: pinError } = await supabase
 							.from("cities")
 							.update({ pinned: Boolean(op.payload.pinned) })
-							.match({
-								timezone: op.payload.timezone,
-								user_id: op.payload.user_id,
-							});
-						if (!pinError || pinError.code === "23514") {
-							// 23514 = another device already pinned 2 cities; drop
-							// the stale queued change instead of retrying forever.
-							await removeFromDeleteSyncQueue(op.timestamp);
+							.eq("user_id", user.id)
+							.eq("timezone", op.timezone);
+						if (pinError && pinError.code !== "23514") {
+							console.error("Sync city pin error:", pinError);
+						} else {
+							// 23514 = another device already pinned 2 cities; drop the
+							// stale queued change instead of retrying forever.
+							success = true;
 						}
+					}
+
+					if (success && typeof op.opId === "number") {
+						await removeFromCityOutbox(op.opId);
+					} else if (!success) {
+						blockedCities.add(op.timezone);
 					}
 				}
 			}
@@ -287,10 +302,12 @@ export const WorldClockProvider = ({
 			setCities((prev) => prev.filter((city) => city.timezone !== timezone));
 
 			const enqueueDelete = () =>
-				addToDeleteSyncQueue({
+				addToCityOutbox({
+					userId: user.id,
+					timezone,
 					type: "delete",
 					table: "cities",
-					payload: { timezone, user_id: user.id },
+					payload: {},
 					timestamp: Date.now(),
 				});
 
@@ -345,10 +362,12 @@ export const WorldClockProvider = ({
 			};
 
 			const enqueuePin = () =>
-				addToDeleteSyncQueue({
+				addToCityOutbox({
+					userId: user.id,
+					timezone,
 					type: "pin",
 					table: "cities",
-					payload: { timezone, user_id: user.id, pinned: nextPinned },
+					payload: { pinned: nextPinned },
 					timestamp: Date.now(),
 				});
 

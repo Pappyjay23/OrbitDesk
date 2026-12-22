@@ -2,6 +2,7 @@ import { UserAuth } from "@/context/AuthContext";
 import { UseTheme } from "@/context/ThemeContext";
 import { DEMO_EMAIL } from "@/utils/demo";
 import { navItems } from "@/data/Navbar";
+import SyncStatusChip from "@/components/Dashboard/SyncStatusChip";
 import CommandPalette from "@/components/ui/CommandPalette";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useEffect, useRef, useState } from "react";
@@ -320,6 +321,7 @@ const DashboardLayout = () => {
 							<MdOutlineTimer className='text-base' />
 							<span className='hidden sm:inline'>Focus</span>
 						</Link>
+						<SyncStatusChip />
 						<div
 							className={`hidden [@media(min-width:500px)]:flex justify-start items-center gap-1 text-xs px-3 py-2 rounded-full border shadow-xs backdrop-blur-md transition-all duration-300 ease-out
           ${

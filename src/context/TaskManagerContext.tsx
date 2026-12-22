@@ -68,6 +68,7 @@ interface TaskManagerContextType {
 	handleAddTask: (task: Task) => Promise<void>;
 	handleEditTask: (task: Task) => Promise<void>;
 	handleDeleteTask: (task: Task) => Promise<void>;
+	loadTasks: () => Promise<void>;
 }
 
 const TaskManagerContext = createContext<TaskManagerContextType | null>(null);
@@ -341,6 +342,7 @@ export const TaskManagerProvider = ({
 		handleAddTask,
 		handleDeleteTask,
 		handleEditTask,
+		loadTasks,
 	};
 
 	return (
