@@ -128,6 +128,43 @@ test.describe("OrbitDesk smoke", () => {
 		);
 	});
 
+	test("meeting planner surfaces compromise windows, highlighting and pairwise overlaps", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+
+		const planner = page.locator("section").filter({ hasText: "Meeting planner" });
+		await expect(planner).toBeVisible();
+		// Lagos, London, New York and Tokyo cannot all share 09:00–17:00, so
+		// the planner must offer ranked compromise windows instead of a dead end.
+		await expect(
+			planner.getByText("No single window works for everyone today")
+		).toBeVisible();
+		const option = planner.locator("button[aria-pressed]").first();
+		await expect(option).toBeVisible();
+		await option.click();
+		await expect(option).toHaveAttribute("aria-pressed", "true");
+		await expect(
+			planner.getByText(/your time \(\d+ of \d+ cities working\)/)
+		).toBeVisible();
+		await planner.getByRole("button", { name: "Clear highlight" }).click();
+		await expect(option).toHaveAttribute("aria-pressed", "false");
+
+		await planner.locator("details summary").click();
+		await expect(planner.getByText("Lagos ↔ London")).toBeVisible();
+		await expect(planner.getByText("No shared window").first()).toBeVisible();
+
+		// The timeline and option cards must also fit a small phone cleanly.
+		await page.setViewportSize({ width: 360, height: 780 });
+		const overflow = await page.evaluate(() => ({
+			scroll: document.documentElement.scrollWidth,
+			inner: window.innerWidth,
+		}));
+		expect(overflow.scroll).toBeLessThanOrEqual(overflow.inner + 1);
+	});
+
 	test("clock digits use equal fixed-width slots and the card stays put while ticking", async ({
 		page,
 	}) => {

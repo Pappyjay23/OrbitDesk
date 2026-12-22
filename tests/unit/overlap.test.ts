@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	formatMinuteLabel,
+	getBestOverlapGroups,
+	getOverlapCoverage,
+	getPairwiseOverlaps,
 	getTotalMinutes,
 	getWorkingOverlap,
+	projectWindowToZone,
 } from "@/utils/overlap";
 
 // Local noon so the offset sample is stable regardless of the host timezone.
@@ -112,5 +116,124 @@ describe("formatMinuteLabel / getTotalMinutes", () => {
 				{ start: 900, end: 960 },
 			])
 		).toBe(180);
+	});
+});
+
+describe("getBestOverlapGroups", () => {
+	it("returns the single all-cities window when everyone fits", () => {
+		// Lagos (UTC+1) + London (UTC+0) in winter, viewed from Lagos:
+		// Lagos 09:00–17:00, London 10:00–18:00 → shared 10:00–17:00 (7h).
+		const groups = getBestOverlapGroups(
+			["Africa/Lagos", "Europe/London"],
+			winter,
+			{ viewerTimeZone: "Africa/Lagos" }
+		);
+		expect(groups).toHaveLength(1);
+		expect(groups[0].zones).toEqual(["Africa/Lagos", "Europe/London"]);
+		expect(groups[0].excluded).toEqual([]);
+		expect(groups[0].intervals).toEqual([{ start: 600, end: 1020 }]);
+		expect(groups[0].totalMinutes).toBe(420);
+	});
+
+	it("finds the best compromise when one city cannot fit", () => {
+		// Demo set viewed from Lagos: Tokyo (01:00–09:00 WAT) misses everyone,
+		// while Lagos + London + New York share 15:00–17:00 WAT.
+		const zones = [
+			"Africa/Lagos",
+			"America/New_York",
+			"Europe/London",
+			"Asia/Tokyo",
+		];
+		const groups = getBestOverlapGroups(zones, winter, {
+			viewerTimeZone: "Africa/Lagos",
+		});
+		expect(groups.length).toBeGreaterThan(0);
+		expect(groups[0].zones).toHaveLength(3);
+		expect(groups[0].zones).toEqual([
+			"Africa/Lagos",
+			"America/New_York",
+			"Europe/London",
+		]);
+		expect(groups[0].excluded).toEqual(["Asia/Tokyo"]);
+		expect(groups[0].intervals).toEqual([{ start: 900, end: 1020 }]);
+		expect(groups[0].totalMinutes).toBe(120);
+	});
+
+	it("returns an empty list when no pair shares working hours", () => {
+		expect(
+			getBestOverlapGroups(
+				["America/Los_Angeles", "Asia/Kolkata"],
+				winter,
+				{ viewerTimeZone: "UTC" }
+			)
+		).toEqual([]);
+	});
+});
+
+describe("getOverlapCoverage", () => {
+	it("counts working cities per merged slot run", () => {
+		const coverage = getOverlapCoverage(
+			["Africa/Lagos", "Europe/London"],
+			winter,
+			{ viewerTimeZone: "Africa/Lagos" }
+		);
+		// Viewer Lagos (UTC+1): Lagos works 09:00–17:00, London works 10:00–18:00.
+		// So 09:00–10:00 only Lagos works, 10:00–17:00 both, 17:00–18:00 only London.
+		const withBoth = coverage.find(
+			(run) => run.count === 2 && run.start === 600
+		);
+		expect(withBoth?.end).toBe(1020);
+		expect(withBoth?.cities).toEqual(["Africa/Lagos", "Europe/London"]);
+		expect(coverage.find((run) => run.count === 1)?.cities).toEqual([
+			"Africa/Lagos",
+		]);
+		expect(coverage.find((run) => run.start === 1020)?.cities).toEqual([
+			"Europe/London",
+		]);
+		expect(coverage.reduce((max, run) => Math.max(max, run.count), 0)).toBe(2);
+	});
+});
+
+describe("getPairwiseOverlaps", () => {
+	it("lists every pair sorted by shared minutes", () => {
+		const pairs = getPairwiseOverlaps(
+			["Africa/Lagos", "Europe/London", "Asia/Tokyo"],
+			winter,
+			{ viewerTimeZone: "Africa/Lagos" }
+		);
+		expect(pairs).toHaveLength(3);
+		expect(pairs[0]).toMatchObject({
+			a: "Africa/Lagos",
+			b: "Europe/London",
+			totalMinutes: 420,
+		});
+		const lagosTokyo = pairs.find(
+			(pair) => pair.a === "Africa/Lagos" && pair.b === "Asia/Tokyo"
+		);
+		expect(lagosTokyo?.totalMinutes).toBe(0);
+		expect(lagosTokyo?.intervals).toEqual([]);
+		// Sorted longest-first, zero-overlap pairs at the end.
+		expect(pairs[pairs.length - 1].totalMinutes).toBe(0);
+	});
+});
+
+describe("projectWindowToZone", () => {
+	it("projects a viewer window into another zone's local time", () => {
+		// 15:00–17:00 in Lagos = 23:00–01:00 (+1 day) in Tokyo in December.
+		const tokyo = projectWindowToZone(
+			{ start: 900, end: 1020 },
+			"Africa/Lagos",
+			"Asia/Tokyo",
+			winter
+		);
+		expect(tokyo).toEqual({ start: 1380, end: 60, crossesMidnight: true });
+
+		const london = projectWindowToZone(
+			{ start: 900, end: 1020 },
+			"Africa/Lagos",
+			"Europe/London",
+			winter
+		);
+		expect(london).toEqual({ start: 840, end: 960, crossesMidnight: false });
 	});
 });

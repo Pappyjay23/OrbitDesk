@@ -31,7 +31,7 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 - **Zero-friction live demo** — the landing and login screens have a **"Try the live demo"** button that opens a pre-seeded workspace (`demo@orbitdesk.app` / `OrbitDeskDemo!2026`) in one click; a slim banner reminds visitors it's a temporary showcase.
 
 - **World clocks that are actually correct** — IANA timezone engine built directly on `Intl.DateTimeFormat` (never locale-string round-trips). DST-aware, half-hour/45-minute zones, date-line crossings, GMT offsets (`GMT+0`, `GMT+5:30`), relative deltas ("3h behind you"), and honest 09:00–17:00 working-hours status. The city picker uses `Intl.supportedValuesOf("timeZone")` — no network dependency.
-- **Meeting planner** — on the World Clock page, a DST-aware planner computes shared 09:00–17:00 working hours across every city you track (15-minute resolution) and shows the overlapping windows on your own clock, with per-city availability bars and a "working now" indicator.
+- **Meeting planner** - on the World Clock page, a DST-aware planner computes shared 09:00-17:00 working hours across every city you track (15-minute resolution) and shows them on your own clock. When everyone fits, shared windows are shown as green pills; when a far-away city doesn't fit, it ranks the best compromise windows (e.g. 3 of 4 cities, 15:00-17:00) and shows each excluded city's local time. A coverage strip darkens as more cities are available, clicking a compromise window highlights it across all timeline bars, and a collapsible pairwise list shows how every pair overlaps (longest first).
 - **Global task manager with push reminders** — Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`), so travel never silently moves a deadline. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
 - **Focus mode ("your own world")** — a full-screen `/focus` workspace with no sidebar: choose **15 / 25 / 50 min** presets or a custom 1–180 minute duration (remembered across visits), run a countdown in fixed-slot `ClockTime` digits, and control your music (play/pause/next + current track) right there. `Escape` or “Back to dashboard” returns; no data is stored from focus sessions.
 - **Multi-currency finance tracker** — Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled.
@@ -83,7 +83,7 @@ flowchart LR
 - **Zod** — form validation
 - **Recharts** — finance & crypto charts
 - **vite-plugin-pwa + Workbox** — service worker, precache, runtime caching, push notifications
-- **Vitest** — 51 unit tests across timezone, dates, tasks, currency and clock rendering
+- **Vitest** — 77 unit tests across timezone, overlap/meeting planner, rates, dates, tasks, currency and clock rendering
 - **GitHub Actions** — lint, typecheck, unit tests, production build
 
 ## 🧠 Engineering notes
@@ -184,9 +184,9 @@ npm run preview   # serve the production build
 | `npm run build` | `tsc -b` + production bundle |
 | `npm run lint` | ESLint (0 errors, 0 warnings) |
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
-| `npm test` | Vitest unit suite (51 tests: timezone, dates, tasks, currency, ClockTime) |
+| `npm test` | Vitest unit suite (77 tests: timezone, overlap/meeting planner, rates, dates, tasks, currency, ClockTime) |
 | `npm run test:watch` | Vitest watch mode |
-| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (4 tests: auth guard, one-click demo, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
+| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (7 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
 
 CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
@@ -199,7 +199,7 @@ src/
   components/     UI, modals, Dashboard widgets, ErrorBoundary, ui primitives
   context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
   screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
-  utils/          timezone.ts, tasks.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
+  utils/          timezone.ts, overlap.ts, rates.ts, tasks.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
 supabase/
   functions/send-push-notifications/   Edge Function (v14)
   migrations/                          versioned SQL migrations
