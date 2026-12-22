@@ -17,9 +17,11 @@ import { useEffect } from "react";
 import { FiCalendar } from "react-icons/fi";
 import { MdOutlineArrowOutward } from "react-icons/md";
 import { PiStackPlusFill } from "react-icons/pi";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 
 const TaskManagerScreen = () => {
+	const location = useLocation();
 	const {
 		searchInput,
 		setSearchInput,
@@ -39,7 +41,7 @@ const TaskManagerScreen = () => {
 	} = UseTaskManager();
 
 	useEffect(() => {
-		// Check URL params on mount
+		// Check URL params (including command-palette deep links while mounted)
 		const params = new URLSearchParams(window.location.search);
 		const taskIdToOpen = params.get("openTask");
 
@@ -69,7 +71,7 @@ const TaskManagerScreen = () => {
 		return () => {
 			navigator.serviceWorker?.removeEventListener("message", handleMessage);
 		};
-	}, [tasks, setSelectedTask, setShowViewTaskModal]);
+	}, [tasks, location.search, setSelectedTask, setShowViewTaskModal]);
 
 	const isTaskInActiveFilter = (task: Task) => {
 		const today = getViewerDayKey();

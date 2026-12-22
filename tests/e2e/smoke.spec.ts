@@ -363,6 +363,86 @@ test.describe("OrbitDesk smoke", () => {
 			"true"
 		);
 	});
+
+	test("command palette searches pages and tasks, runs actions and toggles with Ctrl+K", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+		await page.keyboard.press("Control+k");
+		const dialog = page.getByRole("dialog", { name: "Command palette" });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByRole("option").first()).toBeVisible();
+
+		const input = dialog.getByRole("combobox");
+		await input.fill("world");
+		await expect(dialog.getByRole("option")).toHaveCount(1);
+		await input.press("Enter");
+		await page.waitForURL("**/dashboard/world-clock");
+		await expect(dialog).toHaveCount(0);
+		await dismissNotificationPrompt(page);
+
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("combobox").fill("Book flights");
+		await expect(dialog.getByRole("option")).toHaveCount(1);
+		await expect(dialog.getByRole("option")).toContainText(
+			"Book flights for Tokyo trip"
+		);
+		await dialog.getByRole("combobox").press("Enter");
+		await page.waitForURL(/\/dashboard\/task-manager/);
+		await expect(page.getByText("Task Details")).toBeVisible();
+		await expect(
+			page.getByText("Book flights for Tokyo trip").last()
+		).toBeVisible();
+		await page.mouse.click(100, 500);
+		await expect(page.getByText("Task Details")).toBeHidden();
+
+		const initialTheme = await page.evaluate(() =>
+			document.documentElement.getAttribute("data-theme")
+		);
+		const toggledTheme = initialTheme === "dark" ? "light" : "dark";
+
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("combobox").fill("theme");
+		await expect(dialog.getByRole("option")).toHaveCount(1);
+		await dialog.getByRole("combobox").press("Enter");
+		await expect
+			.poll(() =>
+				page.evaluate(() => document.documentElement.getAttribute("data-theme"))
+			)
+			.toBe(toggledTheme);
+
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("combobox").fill("theme");
+		await expect(dialog.getByRole("option")).toHaveCount(1);
+		await dialog.getByRole("combobox").press("Enter");
+		await expect
+			.poll(() =>
+				page.evaluate(() => document.documentElement.getAttribute("data-theme"))
+			)
+			.toBe(initialTheme);
+
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+
+		// Escape inside the palette must not also unpin the sidebar.
+		await page.getByRole("button", { name: "Pin sidebar open" }).click();
+		await expect(
+			page.getByRole("button", { name: "Collapse sidebar" })
+		).toBeVisible();
+		await page.keyboard.press("Control+k");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+		await expect(
+			page.getByRole("button", { name: "Collapse sidebar" })
+		).toBeVisible();
+	});
 });
 
 test.describe("task timezones and calendar export", () => {

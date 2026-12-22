@@ -2,6 +2,7 @@ import { UserAuth } from "@/context/AuthContext";
 import { UseTheme } from "@/context/ThemeContext";
 import { DEMO_EMAIL } from "@/utils/demo";
 import { navItems } from "@/data/Navbar";
+import CommandPalette from "@/components/ui/CommandPalette";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { useEffect, useRef, useState } from "react";
 import { FiChevronsLeft, FiChevronsRight, FiMenu, FiX } from "react-icons/fi";
@@ -53,7 +54,11 @@ const DashboardLayout = () => {
 
 	useEffect(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setSidebarPinned(false);
+			// Overlays (e.g. command palette) handle Escape first and prevent
+			// default; don't also unpin the sidebar in that case.
+			if (event.key === "Escape" && !event.defaultPrevented) {
+				setSidebarPinned(false);
+			}
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
@@ -307,10 +312,11 @@ const DashboardLayout = () => {
 				)}
 				<div className='flex flex-wrap items-center gap-2 justify-between'>
 					<div className='flex items-center gap-2'>
+						<CommandPalette />
 						<Link
 							to='/focus'
 							aria-label='Open focus mode'
-							className='mb-3 flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors hover:bg-foreground/10'>
+							className='flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors hover:bg-foreground/10'>
 							<MdOutlineTimer className='text-base' />
 							<span className='hidden sm:inline'>Focus</span>
 						</Link>
