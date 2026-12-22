@@ -201,6 +201,39 @@ export const getTimeZoneOffsetMinutes = (
 	return Math.round((asUtc - actual) / 60000);
 };
 
+const abbreviationFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Short zone label for display (e.g. "EST", "EDT", "GMT+1", "UTC").
+ * Uses Intl's short timeZoneName so DST variants stay correct.
+ */
+export const getZoneAbbreviation = (
+	timeZone: string,
+	date: Date = new Date()
+): string => {
+	const tz = sanitizeTimeZone(timeZone);
+	if (tz === "UTC" || tz === "Etc/UTC" || tz === "Etc/GMT") return "UTC";
+
+	try {
+		let formatter = abbreviationFormatterCache.get(tz);
+		if (!formatter) {
+			formatter = new Intl.DateTimeFormat("en-US", {
+				timeZone: tz,
+				timeZoneName: "short",
+			});
+			abbreviationFormatterCache.set(tz, formatter);
+		}
+		const part = formatter
+			.formatToParts(date)
+			.find((item) => item.type === "timeZoneName")?.value;
+		if (part) return part;
+	} catch {
+		// Fall through to the GMT offset label below.
+	}
+
+	return formatOffsetLabel(getTimeZoneOffsetMinutes(tz, date));
+};
+
 export const formatOffsetLabel = (offsetMinutes: number): string => {
 	if (offsetMinutes === 0) return "GMT+0";
 	const sign = offsetMinutes > 0 ? "+" : "-";

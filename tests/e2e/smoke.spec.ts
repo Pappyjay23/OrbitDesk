@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 /**
  * Smoke suite for OrbitDesk. Runs against the built app (`npm run preview`)
@@ -361,5 +362,127 @@ test.describe("OrbitDesk smoke", () => {
 			"data-pinned",
 			"true"
 		);
+	});
+});
+
+test.describe("task timezones and calendar export", () => {
+	test.use({ timezoneId: "Africa/Lagos" });
+
+	test("shows local times with the original zone, converts on edit, and exports .ics", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+		await page.goto("/dashboard/task-manager", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+
+		// Seeded Tokyo task: 9:00 AM JST displays as 1:00 AM Lagos time.
+		await page.getByRole("button", { name: /Upcoming/i }).click();
+		const tokyoCard = page
+			.locator("div.group")
+			.filter({ hasText: "Book flights for Tokyo trip" })
+			.first();
+		await expect(tokyoCard).toContainText("1:00 AM");
+		await expect(tokyoCard).toContainText("your time");
+		await expect(tokyoCard).toContainText("Set for 9:00 AM GMT+9");
+
+		await tokyoCard.click();
+		await expect(page.getByText("Task Details")).toBeVisible();
+		await expect(
+			page.getByText(/your time · Africa\/Lagos/)
+		).toBeVisible();
+		await expect(
+			page.getByText(/Set in Asia\/Tokyo \(GMT\+9\)/)
+		).toBeVisible();
+
+		const [singleDownload] = await Promise.all([
+			page.waitForEvent("download"),
+			page.getByRole("button", { name: /Add to calendar/i }).click(),
+		]);
+		expect(singleDownload.suggestedFilename()).toBe(
+			"book-flights-for-tokyo-trip.ics"
+		);
+		const singleIcs = await readFile(
+			(await singleDownload.path()) as string,
+			"utf8"
+		);
+		expect(singleIcs).toContain("BEGIN:VEVENT");
+		expect(singleIcs).toContain("SUMMARY:Book flights for Tokyo trip");
+		expect(singleIcs).toMatch(/DTSTART:\d{8}T\d{6}Z/);
+
+		// Close the details modal via the backdrop, then reload to test export.
+		await page.mouse.click(100, 500);
+		await page.goto("/dashboard/task-manager", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		const [allDownload] = await Promise.all([
+			page.waitForEvent("download"),
+			page.getByRole("button", { name: /Export \.ics/i }).click(),
+		]);
+		expect(allDownload.suggestedFilename()).toBe("orbitdesk-tasks.ics");
+		const allIcs = await readFile(
+			(await allDownload.path()) as string,
+			"utf8"
+		);
+		expect(allIcs).toContain("X-WR-CALNAME:OrbitDesk Tasks");
+		expect(allIcs.match(/BEGIN:VEVENT/g)?.length).toBeGreaterThan(0);
+
+		// Create a task in New York time (2:00 PM EST = 8:00 PM Lagos).
+		await page.getByRole("button", { name: /^Add Task$/i }).click();
+		await page.locator("#title").fill("Timezone e2e task");
+		await page.locator("#description").fill("Check timezone conversion");
+		await page.locator("#date").fill("2027-01-15");
+		await page.locator("#time").fill("14:00");
+		await page.locator("#task-timezone").click();
+		await page.getByLabel("Search timezones").fill("New York");
+		await page.getByRole("option", { name: /New York/ }).first().click();
+		await expect(page.getByText(/Saved as/)).toContainText(
+			"15th January 2027, 2:00 PM EST"
+		);
+		await expect(page.getByText(/Saved as/)).toContainText("8:00 PM");
+		await page.getByRole("button", { name: /^Submit$/ }).click();
+		await expect(page.locator("#title")).toHaveCount(0, { timeout: 8000 });
+
+		await page.getByRole("button", { name: /Upcoming/i }).click();
+		const createdCard = page
+			.locator("div.group")
+			.filter({ hasText: "Timezone e2e task" })
+			.first();
+		await expect(createdCard).toContainText("8:00 PM");
+		await expect(createdCard).toContainText("your time");
+		await expect(createdCard).toContainText("Set for 2:00 PM EST");
+
+		// Edit: switching the timezone to UTC converts 2:00 PM EST -> 7:00 PM
+		// UTC without moving the deadline instant.
+		await createdCard.getByRole("button", { name: /Edit/i }).click();
+		await expect(page.locator("#date")).toHaveValue("2027-01-15");
+		await expect(page.locator("#time")).toHaveValue("14:00");
+		await expect(page.locator("#task-timezone")).toContainText(
+			"New York — EST · GMT-5"
+		);
+		await page.locator("#task-timezone").click();
+		await page.getByLabel("Search timezones").fill("UTC");
+		await page.getByRole("option", { name: /^UTC/ }).first().click();
+		await expect(page.locator("#time")).toHaveValue("19:00");
+		await expect(page.locator("#date")).toHaveValue("2027-01-15");
+		await expect(page.getByText(/Saved as/)).toContainText(
+			"15th January 2027, 7:00 PM UTC"
+		);
+		await expect(page.getByText(/Saved as/)).toContainText("8:00 PM");
+		await page.getByRole("button", { name: /^Submit$/ }).click();
+		await expect(page.locator("#title")).toHaveCount(0, { timeout: 8000 });
+
+		const updatedCard = page
+			.locator("div.group")
+			.filter({ hasText: "Timezone e2e task" })
+			.first();
+		await expect(updatedCard).toContainText("8:00 PM");
+		await expect(updatedCard).toContainText("Set for 7:00 PM UTC");
+
+		// Clean up the demo account.
+		await updatedCard.getByRole("button", { name: /Delete/i }).click();
+		await page.getByRole("button", { name: /Yes, Delete/i }).click();
+		await expect(
+			page.locator("div.group").filter({ hasText: "Timezone e2e task" })
+		).toHaveCount(0, { timeout: 8000 });
 	});
 });

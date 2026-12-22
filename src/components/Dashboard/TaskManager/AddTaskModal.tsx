@@ -1,5 +1,6 @@
 import Input from "@/components/ui/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown";
+import TimezoneSelect from "@/components/ui/TimezoneSelect";
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
 import { UseTheme } from "@/context/ThemeContext";
 import {
@@ -8,7 +9,14 @@ import {
 	parseReadableDateToInput,
 	parseReadableTimeToInput,
 } from "@/utils";
-import { getViewerTimeZone, zonedWallTimeToUtc } from "@/utils/timezone";
+import {
+	getViewerTimeZone,
+	getZoneAbbreviation,
+	getZoneInfo,
+	sanitizeTimeZone,
+	zonedWallTimeToUtc,
+} from "@/utils/timezone";
+import { convertWallTimeToZone } from "@/utils/tasks";
 import { LoaderIcon } from "@/vectors/loader";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
@@ -72,6 +80,7 @@ const AddTaskModal = ({
 	const [isLoading, setIsLoading] = useState(false);
 	const [visible, setVisible] = useState(false);
 	const [animateIn, setAnimateIn] = useState(false);
+	const [taskTimeZone, setTaskTimeZone] = useState(getViewerTimeZone());
 
 	const [taskFormDetails, setTaskFormDetails] = useState({
 		id: "",
@@ -105,6 +114,13 @@ const AddTaskModal = ({
 					isCompleted: selectedTask.isCompleted,
 					hasReminder: selectedTask.hasReminder,
 				});
+				setTaskTimeZone(
+					selectedTask.dueTimezone
+						? sanitizeTimeZone(selectedTask.dueTimezone)
+						: getViewerTimeZone()
+				);
+			} else {
+				setTaskTimeZone(getViewerTimeZone());
 			}
 
 			setTimeout(() => setAnimateIn(true), 20);
@@ -129,6 +145,7 @@ const AddTaskModal = ({
 					isCompleted: false,
 					hasReminder: false,
 				});
+				setTaskTimeZone(getViewerTimeZone());
 			}, 300);
 
 			return () => clearTimeout(timer);
@@ -166,9 +183,9 @@ const AddTaskModal = ({
 			return;
 		}
 
-		// Editing keeps the zone the deadline was originally set in; the form
-		// shows that zone's wall-clock time, so re-saving must not shift it.
-		const taskTimezone = selectedTask?.dueTimezone ?? getViewerTimeZone();
+		// The form's date/time fields belong to `taskTimeZone`; changing the
+		// timezone in edit mode converts those fields to preserve the instant.
+		const taskTimezone = taskTimeZone;
 		let dueAt: string;
 		try {
 			dueAt = zonedWallTimeToUtc(
@@ -234,7 +251,7 @@ const AddTaskModal = ({
 			return;
 		}
 
-		const timezone = getViewerTimeZone();
+		const timezone = taskTimeZone;
 		let dueAt: string;
 		try {
 			dueAt = zonedWallTimeToUtc(
@@ -283,6 +300,62 @@ const AddTaskModal = ({
 		}
 		return "";
 	};
+
+	const handleTimeZoneChange = (nextTimeZone: string) => {
+		if (
+			nextTimeZone !== taskTimeZone &&
+			!isAddTask &&
+			selectedTask &&
+			taskFormDetails.date &&
+			taskFormDetails.time
+		) {
+			try {
+				const converted = convertWallTimeToZone(
+					taskFormDetails.date,
+					taskFormDetails.time,
+					taskTimeZone,
+					nextTimeZone
+				);
+				setTaskFormDetails((prev) => ({
+					...prev,
+					date: converted.date,
+					time: converted.time,
+				}));
+				setErrors((prev) => ({ ...prev, date: "", time: "" }));
+			} catch {
+				// Keep the typed values if they are not a valid date/time yet.
+			}
+		}
+		setTaskTimeZone(nextTimeZone);
+	};
+
+	const viewerTimeZone = getViewerTimeZone();
+	const deadlinePreview = (() => {
+		if (!taskFormDetails.date || !taskFormDetails.time) return null;
+		try {
+			const instant = zonedWallTimeToUtc(
+				taskFormDetails.date,
+				taskFormDetails.time,
+				taskTimeZone
+			);
+			const zoneInfo = getZoneInfo(taskTimeZone, instant, taskTimeZone);
+			const viewerInfo = getZoneInfo(viewerTimeZone, instant, viewerTimeZone);
+			return {
+				savedLabel: `${formatReadableDate(zoneInfo.isoDate)}, ${formatReadableTime(
+					zoneInfo.time24h
+				)} ${getZoneAbbreviation(taskTimeZone, instant)}`,
+				viewerLabel: `${formatReadableDate(
+					viewerInfo.isoDate
+				)}, ${formatReadableTime(viewerInfo.time24h)} ${getZoneAbbreviation(
+					viewerTimeZone,
+					instant
+				)}`,
+				shifted: taskTimeZone !== viewerTimeZone,
+			};
+		} catch {
+			return null;
+		}
+	})();
 
 	if (!visible) return null;
 
@@ -549,6 +622,42 @@ const AddTaskModal = ({
 									)}
 								</div>
 							</div>
+							<div className='flex flex-col gap-1'>
+								<p className='flex-[1]'>Timezone:</p>
+								<div className='flex-[3]'>
+									<TimezoneSelect
+										value={taskTimeZone}
+										onChange={handleTimeZoneChange}
+										id='task-timezone'
+									/>
+									{!isAddTask && selectedTask && (
+										<p className='mt-1 text-[11px] text-foreground/55'>
+											Changing the timezone keeps the same deadline and
+											converts the date and time above.
+										</p>
+									)}
+								</div>
+							</div>
+							{deadlinePreview && (
+								<p className='rounded-lg border border-foreground/15 bg-foreground/5 px-3 py-2 text-xs text-foreground/70'>
+									Saved as{" "}
+									<strong className='font-semibold text-foreground'>
+										{deadlinePreview.savedLabel}
+									</strong>
+									{deadlinePreview.shifted ? (
+										<>
+											{" "}
+											·{" "}
+											<strong className='font-semibold text-foreground'>
+												{deadlinePreview.viewerLabel}
+											</strong>{" "}
+											your time
+										</>
+									) : (
+										" · your local time"
+									)}
+								</p>
+							)}
 							<div className='flex flex-col gap-1'>
 								<p className='flex-[1]'>Reminder:</p>
 								<div className='flex-[3]'>

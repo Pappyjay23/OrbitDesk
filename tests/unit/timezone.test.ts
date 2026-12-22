@@ -5,6 +5,7 @@ import {
 	getRelativeLabel,
 	getTimeZoneList,
 	getTimeZoneOffsetMinutes,
+	getZoneAbbreviation,
 	getZoneInfo,
 	sanitizeTimeZone,
 	zonedWallTimeToUtc,
@@ -250,5 +251,18 @@ describe("zonedWallTimeToUtc", () => {
 	it("rejects malformed input", () => {
 		expect(() => zonedWallTimeToUtc("21/12/2026", "09:00", "UTC")).toThrow();
 		expect(() => zonedWallTimeToUtc("2026-12-21", "9am", "UTC")).toThrow();
+	});
+});
+
+describe("getZoneAbbreviation", () => {
+	it("returns DST-aware short labels", () => {
+		expect(
+			getZoneAbbreviation("America/New_York", new Date("2026-12-22T19:00:00Z"))
+		).toBe("EST");
+		expect(
+			getZoneAbbreviation("America/New_York", new Date("2026-07-15T19:00:00Z"))
+		).toBe("EDT");
+		expect(getZoneAbbreviation("UTC")).toBe("UTC");
+		expect(getZoneAbbreviation("Africa/Lagos")).toMatch(/GMT\+1/);
 	});
 });

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	convertWallTimeToZone,
 	formatTaskDeadline,
+	formatTaskDeadlineForViewer,
+	getTaskDayKey,
 	getTaskDeadlineTime,
+	getViewerDayKey,
 	resolveTaskDeadline,
 } from "@/utils/tasks";
 
@@ -127,5 +131,118 @@ describe("getTaskDeadlineTime — reminders compare true UTC instants", () => {
 				dueTimezone: "Africa/Lagos",
 			})
 		).toBe(expected);
+	});
+});
+
+describe("client-local task times", () => {
+	it("formats a deadline in the viewer's zone and keeps the original zone", () => {
+		const task = {
+			date: "21st December 2026",
+			time: "9:00 AM",
+			dueAt: "2026-12-21T08:00:00.000Z",
+			dueTimezone: "Africa/Lagos",
+		};
+		const newYork = formatTaskDeadlineForViewer(task, "America/New_York");
+		expect(newYork.hasDeadline).toBe(true);
+		expect(newYork.date).toBe("21st December 2026");
+		expect(newYork.time).toBe("3:00 AM");
+		expect(newYork.isoDate).toBe("2026-12-21");
+		expect(newYork.shifted).toBe(true);
+		expect(newYork.originalTimeZone).toBe("Africa/Lagos");
+		expect(newYork.originalZoneAbbreviation).toBe("GMT+1");
+		expect(newYork.originalDate).toBe("21st December 2026");
+		expect(newYork.originalTime).toBe("9:00 AM");
+
+		const lagos = formatTaskDeadlineForViewer(task, "Africa/Lagos");
+		expect(lagos.shifted).toBe(false);
+		expect(lagos.time).toBe("9:00 AM");
+		expect(lagos.viewerZoneAbbreviation).toBe("GMT+1");
+
+		const estTask = formatTaskDeadlineForViewer(
+			{
+				...task,
+				dueAt: "2026-12-22T19:00:00.000Z",
+				dueTimezone: "America/New_York",
+			},
+			"Africa/Lagos"
+		);
+		expect(estTask.originalTime).toBe("2:00 PM");
+		expect(estTask.originalZoneAbbreviation).toBe("EST");
+		expect(estTask.time).toBe("8:00 PM");
+	});
+
+	it("shifts the visible date across midnight for far-east viewers", () => {
+		const task = {
+			date: "21st December 2026",
+			time: "11:30 PM",
+			dueAt: "2026-12-21T23:30:00.000Z",
+			dueTimezone: "Europe/London",
+		};
+		const tokyo = formatTaskDeadlineForViewer(task, "Asia/Tokyo");
+		expect(tokyo.date).toBe("22nd December 2026");
+		expect(tokyo.time).toBe("8:30 AM");
+		expect(tokyo.isoDate).toBe("2026-12-22");
+		expect(tokyo.originalDate).toBe("21st December 2026");
+		expect(tokyo.shifted).toBe(true);
+	});
+
+	it("resolves day keys in the viewer's zone for Today/Upcoming/Overdue", () => {
+		const task = {
+			date: "21st December 2026",
+			time: "11:30 PM",
+			dueAt: "2026-12-21T23:30:00.000Z",
+			dueTimezone: "Europe/London",
+		};
+		expect(getTaskDayKey(task, "Asia/Tokyo")).toBe("2026-12-22");
+		expect(getTaskDayKey(task, "Europe/London")).toBe("2026-12-21");
+
+		const instant = new Date("2026-12-21T23:30:00.000Z");
+		expect(getViewerDayKey(instant, "Asia/Tokyo")).toBe("2026-12-22");
+		expect(getViewerDayKey(instant, "America/New_York")).toBe("2026-12-21");
+	});
+
+	it("converts a wall time between zones while preserving the instant", () => {
+		// 2:00 PM EST = 19:00 UTC = 8:00 PM Lagos (winter).
+		const toUtc = convertWallTimeToZone(
+			"2026-12-22",
+			"14:00",
+			"America/New_York",
+			"UTC"
+		);
+		expect(toUtc).toEqual({
+			dueAt: "2026-12-22T19:00:00.000Z",
+			date: "2026-12-22",
+			time: "19:00",
+		});
+
+		// 9:00 PM EST crosses midnight when expressed in UTC.
+		const crossing = convertWallTimeToZone(
+			"2026-12-22",
+			"21:00",
+			"America/New_York",
+			"UTC"
+		);
+		expect(crossing.date).toBe("2026-12-23");
+		expect(crossing.time).toBe("02:00");
+		expect(crossing.dueAt).toBe("2026-12-23T02:00:00.000Z");
+
+		// DST-aware: 2:00 PM EDT = 18:00 UTC in July.
+		const summer = convertWallTimeToZone(
+			"2026-07-15",
+			"14:00",
+			"America/New_York",
+			"UTC"
+		);
+		expect(summer.time).toBe("18:00");
+	});
+
+	it("falls back safely for a task without a valid deadline", () => {
+		const result = formatTaskDeadlineForViewer(
+			{ date: "not a date", time: "", dueTimezone: "UTC" },
+			"Asia/Tokyo"
+		);
+		expect(result.hasDeadline).toBe(false);
+		expect(result.shifted).toBe(false);
+		expect(result.date).toBe("not a date");
 	});
 });

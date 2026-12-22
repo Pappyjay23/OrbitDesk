@@ -5,7 +5,7 @@ import ViewTaskModal from "@/components/Dashboard/TaskManager/ViewTaskModal";
 import Input from "@/components/ui/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown";
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
-import { parseReadableDateToInput, stripTime } from "@/utils";
+import { getTaskDayKey, getViewerDayKey } from "@/utils/tasks";
 import { MdOutlineArrowForward, MdOutlineArrowOutward } from "react-icons/md";
 import { PiStackPlusFill } from "react-icons/pi";
 import { Link } from "react-router-dom";
@@ -29,16 +29,16 @@ const MiniTaskManager = () => {
 	} = UseTaskManager();
 
 	const isTaskInActiveFilter = (task: Task, filterName: string) => {
-		const today = stripTime(new Date());
-		const taskDate = stripTime(new Date(parseReadableDateToInput(task.date)));
+		const today = getViewerDayKey();
+		const taskDay = getTaskDayKey(task);
 
 		switch (filterName) {
 			case "Today":
-				return taskDate.getTime() === today.getTime() && !task.isCompleted;
+				return taskDay === today && !task.isCompleted;
 			case "Upcoming":
-				return taskDate.getTime() > today.getTime() && !task.isCompleted;
+				return taskDay > today && !task.isCompleted;
 			case "Overdue":
-				return taskDate.getTime() < today.getTime() && !task.isCompleted;
+				return taskDay !== "" && taskDay < today && !task.isCompleted;
 			case "Completed":
 				return task.isCompleted;
 			default:
@@ -68,10 +68,9 @@ const MiniTaskManager = () => {
 	});
 
 	const todayTasks = () => {
-		const today = stripTime(new Date());
+		const today = getViewerDayKey();
 		return tasks.filter((task) => {
-			const taskDate = stripTime(new Date(parseReadableDateToInput(task.date)));
-			return taskDate.getTime() === today.getTime() && !task.isCompleted;
+			return getTaskDayKey(task) === today && !task.isCompleted;
 		});
 	};
 

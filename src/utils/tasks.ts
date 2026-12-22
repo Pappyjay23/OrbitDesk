@@ -7,6 +7,7 @@ import {
 } from "./index";
 import {
 	getViewerTimeZone,
+	getZoneAbbreviation,
 	getZoneInfo,
 	sanitizeTimeZone,
 	zonedWallTimeToUtc,
@@ -110,4 +111,128 @@ export const getTaskDeadlineTime = (task: TaskDeadlineFields): number | null => 
 	if (!dueAt) return null;
 	const ms = new Date(dueAt).getTime();
 	return Number.isNaN(ms) ? null : ms;
+};
+
+export type ViewerTaskDeadline = {
+	hasDeadline: boolean;
+	dueAt: string | null;
+	viewerTimeZone: string;
+	viewerZoneAbbreviation: string;
+	/** Readable date/time in the viewer's current zone */
+	date: string;
+	time: string;
+	/** Viewer-local calendar day (YYYY-MM-DD), used for Today/Upcoming/Overdue */
+	isoDate: string;
+	time24h: string;
+	offsetLabel: string;
+	/** Zone the task's deadline was originally set in */
+	originalTimeZone: string;
+	originalZoneAbbreviation: string;
+	originalDate: string;
+	originalTime: string;
+	/** True when the original zone differs from the viewer's zone */
+	shifted: boolean;
+};
+
+/**
+ * Present a task deadline in the client's local timezone while retaining the
+ * original zone's wall clock so the UI can show both when they differ.
+ */
+export const formatTaskDeadlineForViewer = (
+	task: TaskDeadlineFields,
+	viewerTimeZone: string = getViewerTimeZone()
+): ViewerTaskDeadline => {
+	const resolved = resolveTaskDeadline(task);
+	const viewerTz = sanitizeTimeZone(viewerTimeZone);
+
+	if (!resolved.dueAt) {
+		return {
+			hasDeadline: false,
+			dueAt: null,
+			viewerTimeZone: viewerTz,
+			viewerZoneAbbreviation: getZoneAbbreviation(viewerTz),
+			date: task.date,
+			time: task.time,
+			isoDate: resolved.wallDate,
+			time24h: resolved.wallTime,
+			offsetLabel: "",
+			originalTimeZone: resolved.dueTimezone,
+			originalZoneAbbreviation: getZoneAbbreviation(resolved.dueTimezone),
+			originalDate: task.date,
+			originalTime: task.time,
+			shifted: false,
+		};
+	}
+
+	const instant = new Date(resolved.dueAt);
+	const viewerInfo = getZoneInfo(viewerTz, instant);
+	return {
+		hasDeadline: true,
+		dueAt: resolved.dueAt,
+		viewerTimeZone: viewerTz,
+		viewerZoneAbbreviation: getZoneAbbreviation(viewerTz, instant),
+		date: formatReadableDate(viewerInfo.isoDate),
+		time: formatReadableTime(viewerInfo.time24h),
+		isoDate: viewerInfo.isoDate,
+		time24h: viewerInfo.time24h,
+		offsetLabel: viewerInfo.offsetLabel,
+		originalTimeZone: resolved.dueTimezone,
+		originalZoneAbbreviation: getZoneAbbreviation(
+			resolved.dueTimezone,
+			instant
+		),
+		originalDate: formatReadableDate(resolved.wallDate),
+		originalTime: formatReadableTime(resolved.wallTime),
+		shifted: viewerTz !== resolved.dueTimezone,
+	};
+};
+
+export type WallTimeConversion = {
+	/** The preserved UTC instant */
+	dueAt: string;
+	/** Wall-clock date in the target zone (YYYY-MM-DD) */
+	date: string;
+	/** Wall-clock time in the target zone (HH:mm) */
+	time: string;
+};
+
+/**
+ * Re-express a wall-clock date/time in another zone while preserving the
+ * exact instant. Used when editing a task's timezone.
+ */
+export const convertWallTimeToZone = (
+	dateStr: string,
+	timeStr: string,
+	fromTimeZone: string,
+	toTimeZone: string
+): WallTimeConversion => {
+	const instant = zonedWallTimeToUtc(dateStr, timeStr, fromTimeZone);
+	const targetZone = sanitizeTimeZone(toTimeZone);
+	const info = getZoneInfo(targetZone, instant, targetZone);
+	return {
+		dueAt: instant.toISOString(),
+		date: info.isoDate,
+		time: info.time24h,
+	};
+};
+
+/** Today's calendar day (YYYY-MM-DD) in the viewer's zone. */
+export const getViewerDayKey = (
+	date: Date = new Date(),
+	viewerTimeZone: string = getViewerTimeZone()
+): string => getZoneInfo(sanitizeTimeZone(viewerTimeZone), date).isoDate;
+
+/** A task's calendar day (YYYY-MM-DD) as seen by the viewer's zone. */
+export const getTaskDayKey = (
+	task: TaskDeadlineFields,
+	viewerTimeZone: string = getViewerTimeZone()
+): string => {
+	const resolved = resolveTaskDeadline(task);
+	if (resolved.dueAt) {
+		return getZoneInfo(
+			sanitizeTimeZone(viewerTimeZone),
+			new Date(resolved.dueAt)
+		).isoDate;
+	}
+	return resolved.wallDate;
 };

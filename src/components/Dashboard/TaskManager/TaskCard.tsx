@@ -1,7 +1,8 @@
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { formatTaskDeadlineForViewer } from "@/utils/tasks";
 import { FaCheck, FaEdit } from "react-icons/fa";
-import { FiCalendar } from "react-icons/fi";
+import { FiCalendar, FiGlobe } from "react-icons/fi";
 import { MdDelete } from "react-icons/md";
 
 interface TaskCardProps {
@@ -19,6 +20,7 @@ const TaskCard = ({ task }: TaskCardProps) => {
 	} = UseTaskManager();
 
 	const isDark = theme === "dark";
+	const viewerDeadline = formatTaskDeadlineForViewer(task);
 
 	const priorityColor = {
 		High: {
@@ -100,12 +102,31 @@ const TaskCard = ({ task }: TaskCardProps) => {
 					</p>
 				)}
 
-				<div className='flex items-center flex-wrap gap-2 text-[10px] md:text-xs mt-1 font-light mb-3 text-foreground/80 text-foreground-80'>
+				<div className='flex items-center flex-wrap gap-x-2 gap-y-1 text-[10px] md:text-xs mt-1 font-light mb-3 text-foreground/80 text-foreground-80'>
 					<p className='flex items-center gap-[2px]'>
-						<FiCalendar size={12} /> <span>{task.date}</span>
+						<FiCalendar size={12} />{" "}
+						<span>{viewerDeadline.date || task.date}</span>
 					</p>
 					<p className='bg-foreground h-[4px] w-[4px] rounded-full mt-[2px]'></p>
-					<p>{task.time}</p>
+					<p>
+						{viewerDeadline.time || task.time}
+						{viewerDeadline.shifted && (
+							<span className='opacity-70'> your time</span>
+						)}
+					</p>
+					{viewerDeadline.shifted && (
+						<p className='basis-full flex items-center gap-1 text-[10px] text-foreground/60 md:text-[11px]'>
+							<FiGlobe size={11} className='shrink-0' />
+							<span>
+								Set for{" "}
+								{viewerDeadline.originalDate !== viewerDeadline.date
+									? `${viewerDeadline.originalDate}, `
+									: ""}
+								{viewerDeadline.originalTime}{" "}
+								{viewerDeadline.originalZoneAbbreviation}
+							</span>
+						</p>
+					)}
 				</div>
 
 				<div className='flex flex-wrap gap-2 items-center'>
