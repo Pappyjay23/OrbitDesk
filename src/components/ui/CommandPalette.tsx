@@ -1,3 +1,4 @@
+import NotificationPreferencesModal from "@/components/NotificationPreferencesModal";
 import { navItems } from "@/data/Navbar";
 import { UserAuth } from "@/context/AuthContext";
 import { UseFinance } from "@/context/FinanceContext";
@@ -25,6 +26,7 @@ import {
 	FiSearch,
 	FiSun,
 } from "react-icons/fi";
+import { IoNotifications } from "react-icons/io5";
 import { MdOutlineTimer } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 
@@ -50,6 +52,7 @@ const CommandPalette = () => {
 	const { session, user } = UserAuth();
 	const { theme, toggleTheme } = UseTheme();
 	const [open, setOpen] = useState(false);
+	const [prefsOpen, setPrefsOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [activeIndex, setActiveIndex] = useState(0);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -136,6 +139,16 @@ const CommandPalette = () => {
 				icon: <MdOutlineTimer />,
 				keywords: "focus mode timer pomodoro distraction",
 				run: () => navigate("/focus"),
+			},
+			{
+				id: "action-notifications",
+				group: "Actions",
+				label: "Notification preferences",
+				hint: "Push reminders & lead time",
+				icon: <IoNotifications />,
+				keywords:
+					"notifications push reminders alerts bell lead time settings",
+				run: () => setPrefsOpen(true),
 			},
 			{
 				id: "action-theme",
@@ -432,6 +445,10 @@ const CommandPalette = () => {
 					</div>,
 					document.body
 				)}
+			<NotificationPreferencesModal
+				isOpen={prefsOpen}
+				onClose={() => setPrefsOpen(false)}
+			/>
 		</>
 	);
 };

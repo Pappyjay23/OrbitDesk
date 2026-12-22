@@ -1,3 +1,5 @@
+import { readCachedNotificationPreferences } from "@/utils/notificationPreferences";
+import { subscribeToPushNotifications } from "@/utils/pushNotifications";
 import { useEffect, useState } from "react";
 import { IoClose, IoNotifications } from "react-icons/io5";
 import { toast } from "sonner";
@@ -20,7 +22,12 @@ const NotificationPermissionModal = () => {
 
 	useEffect(() => {
 		const permission = getPermissionStatus();
-		if ("Notification" in window && permission !== "granted") {
+		const preferences = readCachedNotificationPreferences();
+		if (
+			"Notification" in window &&
+			permission !== "granted" &&
+			preferences.pushEnabled
+		) {
 			setIsOpen(true);
 			setTimeout(() => setIsVisible(true), 10);
 		}
@@ -49,8 +56,10 @@ const NotificationPermissionModal = () => {
 		}
 
 		if ("Notification" in window) {
-			Notification.requestPermission().then((permission) => {
-				console.log("Notification permission:", permission);
+			Notification.requestPermission().then(async (permission) => {
+				if (permission === "granted") {
+					await subscribeToPushNotifications({ requestPermission: false });
+				}
 				closeSheet();
 			});
 		} else {

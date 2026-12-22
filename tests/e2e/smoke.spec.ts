@@ -461,6 +461,86 @@ test.describe("OrbitDesk smoke", () => {
 			page.getByRole("button", { name: "Collapse sidebar" })
 		).toBeVisible();
 	});
+
+	test("notification preferences persist lead time and Escape stays scoped", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+
+		const isPrefsWrite = (response: {
+			url: () => string;
+			request: () => { method: () => string };
+		}) =>
+			response.url().includes("/rest/v1/notification_preferences") &&
+			["POST", "PATCH"].includes(response.request().method());
+
+		const openPrefs = async () => {
+			await page.keyboard.press("Control+k");
+			const palette = page.getByRole("dialog", { name: "Command palette" });
+			await expect(palette).toBeVisible();
+			await palette.getByRole("combobox").fill("notifications");
+			await expect(palette.getByRole("option")).toHaveCount(1);
+			await expect(palette.getByRole("option")).toContainText(
+				"Notification preferences"
+			);
+			await palette.getByRole("combobox").press("Enter");
+			const prefs = page.getByRole("dialog", {
+				name: "Notification preferences",
+			});
+			await expect(prefs).toBeVisible();
+			return prefs;
+		};
+
+		let prefsDialog = await openPrefs();
+		await expect(
+			prefsDialog.getByRole("switch", { name: "Push reminders" })
+		).toBeVisible();
+
+		const setLead = page.waitForResponse(isPrefsWrite);
+		await prefsDialog.getByRole("button", { name: "15 min before" }).click();
+		expect((await setLead).ok()).toBeTruthy();
+		await expect(
+			prefsDialog.getByRole("button", { name: "15 min before" })
+		).toHaveAttribute("aria-pressed", "true");
+
+		// Persisted across reload.
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		prefsDialog = await openPrefs();
+		await expect(
+			prefsDialog.getByRole("button", { name: "15 min before" })
+		).toHaveAttribute("aria-pressed", "true");
+
+		// Escape closes only the preferences dialog, not the pinned sidebar.
+		await prefsDialog
+			.getByRole("button", { name: "Close notification preferences" })
+			.click();
+		await expect(prefsDialog).toHaveCount(0);
+		await page.getByRole("button", { name: "Pin sidebar open" }).click();
+		await expect(
+			page.getByRole("button", { name: "Collapse sidebar" })
+		).toBeVisible();
+		prefsDialog = await openPrefs();
+		await page.keyboard.press("Escape");
+		await expect(prefsDialog).toHaveCount(0);
+		await expect(
+			page.getByRole("button", { name: "Collapse sidebar" })
+		).toBeVisible();
+
+		// Restore the demo default so later runs start clean.
+		prefsDialog = await openPrefs();
+		const restoreLead = page.waitForResponse(isPrefsWrite);
+		await prefsDialog.getByRole("button", { name: "At due time" }).click();
+		expect((await restoreLead).ok()).toBeTruthy();
+		await expect(
+			prefsDialog.getByRole("button", { name: "At due time" })
+		).toHaveAttribute("aria-pressed", "true");
+		await prefsDialog
+			.getByRole("button", { name: "Close notification preferences" })
+			.click();
+		await expect(prefsDialog).toHaveCount(0);
+	});
 });
 
 test.describe("task timezones and calendar export", () => {
