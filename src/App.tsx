@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
+import LoadingScreen from "./components/Loading/Loading";
 import RouteGuard from "./components/RouteGuard";
 import ThemeToggle from "./components/ui/ThemeToggle";
 import routes, { type AppRoute } from "./routes";
@@ -36,7 +38,9 @@ const App = () => {
 				height={1}
 				style={{ display: "none" }}
 			/>
-			<Routes>{routes.map((r) => renderRoute(r))}</Routes>
+			<Suspense fallback={<LoadingScreen />}>
+				<Routes>{routes.map((r) => renderRoute(r))}</Routes>
+			</Suspense>
 		</div>
 	);
 };

@@ -14,55 +14,24 @@ cleanupOutdatedCaches();
 // Precache all Vite-built assets
 precacheAndRoute(self.__WB_MANIFEST);
 
-// Single install event handler - cache everything at once
+// On install, only cache the small offline shell + fonts. Audio and cover art
+// are cached on demand by the runtime CacheFirst routes below — never
+// precaching the ~48 MB music library during service-worker installation.
 self.addEventListener("install", (event) => {
-	console.log("Service Worker installing...");
 	event.waitUntil(
-		Promise.allSettled([
-			// Cache offline page and assets
-			caches.open("offline-assets").then((cache) => {
-				return cache.addAll([
+		caches
+			.open("offline-assets")
+			.then((cache) =>
+				cache.addAll([
 					"/offline.html",
 					"/offline-bg.jpg",
-					"/fonts/Satoshi/Satoshi-Regular.otf",
-					"/fonts/Satoshi/Satoshi-Medium.otf",
-					"/fonts/Satoshi/Satoshi-Bold.otf",
-					"/fonts/Satoshi/Satoshi-Black.otf",
-				]);
-			}),
-			// Cache music assets
-			caches.open("music-audio").then((cache) => {
-				console.log("Caching music audio files...");
-				return cache.addAll([
-					"/music/audio/music-1.mp3",
-					"/music/audio/music-2.mp3",
-					"/music/audio/music-3.mp3",
-					"/music/audio/music-4.mp3",
-					"/music/audio/music-5.mp3",
-					"/music/audio/music-6.mp3",
-					"/music/audio/music-7.mp3",
-					"/music/audio/music-8.mp3",
-					"/music/audio/music-9.mp3",
-					"/music/audio/music-10.mp3",
-				]).catch(err => console.warn("Music pre-cache failed, skipping:", err));
-			}),
-			// Cache music cover images
-			caches.open("music-covers").then((cache) => {
-				console.log("Caching music cover images...");
-				return cache.addAll([
-					"/music/img/music-1.webp",
-					"/music/img/music-2.webp",
-					"/music/img/music-3.webp",
-					"/music/img/music-4.webp",
-					"/music/img/music-5.webp",
-					"/music/img/music-6.webp",
-					"/music/img/music-7.webp",
-					"/music/img/music-8.webp",
-					"/music/img/music-9.webp",
-					"/music/img/music-10.webp",
-				]);
-			}),
-		]).then(() => self.skipWaiting())
+					"/fonts/Satoshi/Satoshi-Regular.woff2",
+					"/fonts/Satoshi/Satoshi-Medium.woff2",
+					"/fonts/Satoshi/Satoshi-Bold.woff2",
+					"/fonts/Satoshi/Satoshi-Black.woff2",
+				])
+			)
+			.then(() => self.skipWaiting())
 	);
 });
 

@@ -1,18 +1,22 @@
-import AuthCallback from "@/components/Auth/AuthCallBack";
+import { lazy } from "react";
 import DashboardLayout from "@/components/Dashboard/DashboardLayout";
 import PublicGuard from "@/components/PublicGuard";
 import RootRedirect from "@/components/RootRedirect";
-import CurrencyScreen from "@/screens/Dashboard/Currency";
-import FinanceScreen from "@/screens/Dashboard/Finance";
-import HomeScreen from "@/screens/Dashboard/Home";
-import SingleFinanceScreen from "@/screens/Dashboard/SingleFinance";
-import TaskManagerScreen from "@/screens/Dashboard/TaskManager";
-import WorldClockScreen from "@/screens/Dashboard/WorldClock";
-import LandingScreen from "@/screens/Landing/Landing";
-import LoginScreen from "@/screens/Login/Login";
-import NotFound from "@/screens/NotFound/NotFound";
-import SignUpScreen from "@/screens/SignUp/SignUp";
 import React from "react";
+
+// Route-level code splitting: dashboard screens (and their heavy dependencies
+// such as Recharts) load on demand instead of shipping in the landing bundle.
+const AuthCallback = lazy(() => import("@/components/Auth/AuthCallBack"));
+const CurrencyScreen = lazy(() => import("@/screens/Dashboard/Currency"));
+const FinanceScreen = lazy(() => import("@/screens/Dashboard/Finance"));
+const HomeScreen = lazy(() => import("@/screens/Dashboard/Home"));
+const SingleFinanceScreen = lazy(() => import("@/screens/Dashboard/SingleFinance"));
+const TaskManagerScreen = lazy(() => import("@/screens/Dashboard/TaskManager"));
+const WorldClockScreen = lazy(() => import("@/screens/Dashboard/WorldClock"));
+const LandingScreen = lazy(() => import("@/screens/Landing/Landing"));
+const LoginScreen = lazy(() => import("@/screens/Login/Login"));
+const NotFound = lazy(() => import("@/screens/NotFound/NotFound"));
+const SignUpScreen = lazy(() => import("@/screens/SignUp/SignUp"));
 
 export type AppRoute = {
 	path: string;

@@ -109,11 +109,13 @@ const FinanceSummaryCard = ({
 					{currencySymbols[globalFinanceCurrency]}
 					{showBalance ? formatReadableBalance(total) : "********"}
 				</p>
-				<span
+				<button
+					type='button'
+					aria-label={showBalance ? "Hide balances" : "Show balances"}
 					className='text-xl cursor-pointer'
 					onClick={() => setShowBalance((prev) => !prev)}>
 					{showBalance ? <IoEyeOutline /> : <IoEyeOffOutline />}
-				</span>
+				</button>
 			</div>
 			{missingCurrencies.length > 0 && (
 				<p className='mt-2 text-[11px] text-foreground/70'>

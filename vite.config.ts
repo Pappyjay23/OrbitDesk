@@ -34,18 +34,20 @@ export default defineConfig({
 				"apple-touch-icon.png",
 				"offline-bg.jpg",
 				"offline.html",
-				"fonts/*",
+				"fonts/Satoshi/*.woff2",
 			],
 			manifest: {
-				name: "Orbit Desk",
+				id: "/",
+				name: "OrbitDesk",
 				short_name: "OrbitDesk",
 				description:
-					"Your global workspace — sync, simplify, and stay productive anywhere with OrbitDesk.",
+					"Your global workspace — world clocks, timezone-aware tasks with reminders, multi-currency finance and live FX in one offline-first PWA.",
 				start_url: "/",
+				scope: "/",
 				display: "standalone",
 				background_color: "#000000",
 				theme_color: "#121212",
-				orientation: "portrait",
+				categories: ["productivity", "finance", "utilities"],
 				icons: [
 					{
 						src: "/icon-192x192.png",

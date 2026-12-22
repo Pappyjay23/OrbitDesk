@@ -5,7 +5,7 @@ import { FaMoon, FaSun } from "react-icons/fa";
 
 const ThemeToggle = () => {
 	const circleRef = useRef<HTMLDivElement>(null);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const containerRef = useRef<HTMLButtonElement>(null);
 
 	const { theme, toggleTheme } = UseTheme();
 
@@ -26,7 +26,11 @@ const ThemeToggle = () => {
 	}, [isDark]);
 
 	return (
-		<div
+		<button
+			type='button'
+			role='switch'
+			aria-checked={isDark}
+			aria-label='Toggle dark mode'
 			ref={containerRef}
 			onClick={toggleTheme}
 			className={`relative w-16 h-8 rounded-full flex items-center cursor-pointer bg-foreground transition-all duration-300 ease-in-out border-background border-2`}>
@@ -58,7 +62,7 @@ const ThemeToggle = () => {
 					/>
 				)}
 			</div>
-		</div>
+		</button>
 	);
 };
 
