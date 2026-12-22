@@ -137,6 +137,19 @@ test.describe("OrbitDesk smoke", () => {
 
 		const planner = page.locator("section").filter({ hasText: "Meeting planner" });
 		await expect(planner).toBeVisible();
+
+		// Green overlaps use a styled custom tooltip instead of the native title.
+		const coverageRun = planner.locator("[data-coverage-run]").first();
+		await expect(coverageRun).toBeVisible();
+		expect(await coverageRun.getAttribute("title")).toBeNull();
+		await coverageRun.hover();
+		const tooltip = page.getByRole("tooltip");
+		await expect(tooltip).toBeVisible();
+		await expect(tooltip).toContainText(/\d+ of 4 working/);
+		await expect(tooltip).toContainText(/\d{2}:\d{2}–\d{2}:\d{2}/);
+		await page.mouse.move(5, 5);
+		await expect(tooltip).toBeHidden();
+
 		// Lagos, London, New York and Tokyo cannot all share 09:00–17:00, so
 		// the planner must offer ranked compromise windows instead of a dead end.
 		await expect(

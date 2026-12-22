@@ -11,8 +11,22 @@ import {
 	type Interval,
 	type OverlapGroup,
 } from "@/utils/overlap";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { FiCheck, FiChevronDown, FiClock } from "react-icons/fi";
+
+type TooltipContent = {
+	title: string;
+	badge?: string;
+	detail?: string;
+	footer?: string;
+};
+
+type TooltipState = TooltipContent & {
+	x: number;
+	top: number;
+	below: boolean;
+};
 
 const formatDuration = (minutes: number): string => {
 	const hours = Math.floor(minutes / 60);
@@ -65,6 +79,7 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 
 	const zoneKey = timeZones.map((zone) => zone.timezone).join("|");
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
+	const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
 	const cityNames = useMemo(
 		() => new Map(timeZones.map((zone) => [zone.timezone, zone.city])),
@@ -89,7 +104,31 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 		};
 	}, [zoneKey]);
 
+	// A fixed tooltip would drift if the page scrolls or resizes while open.
+	useEffect(() => {
+		if (!tooltip) return;
+		const hide = () => setTooltip(null);
+		window.addEventListener("scroll", hide, true);
+		window.addEventListener("resize", hide);
+		return () => {
+			window.removeEventListener("scroll", hide, true);
+			window.removeEventListener("resize", hide);
+		};
+	}, [tooltip]);
+
 	if (timeZones.length === 0) return null;
+
+	const hideTooltip = () => setTooltip(null);
+	const showTooltip = (element: HTMLElement, content: TooltipContent) => {
+		const rect = element.getBoundingClientRect();
+		const below = rect.top < 128;
+		setTooltip({
+			...content,
+			x: rect.left + rect.width / 2,
+			top: below ? rect.bottom + 8 : rect.top - 8,
+			below,
+		});
+	};
 
 	const { today, plan, groups, coverage, pairs } = planner;
 	const totalCities = plan.zones.length;
@@ -311,20 +350,35 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 				{timeZones.map((zone, index) => {
 					const availability = plan.zones[index];
 					if (!availability) return null;
+					const statusContent: TooltipContent = {
+						title: zone.city,
+						badge: availability.workingNow
+							? "Working now"
+							: "Outside working hours",
+						detail: availability.workingNow
+							? "Inside 09:00–17:00 local time right now"
+							: "Outside 09:00–17:00 local time right now",
+					};
 					return (
 						<div key={zone.timezone} className={ROW_GRID}>
 							<div className='flex min-w-0 items-center gap-1.5'>
 								<span
+									role='img'
+									aria-label={`${zone.city}: ${
+										availability.workingNow
+											? "inside working hours now"
+											: "outside working hours now"
+									}`}
+									onPointerEnter={(event) => {
+										if (event.pointerType === "touch") return;
+										showTooltip(event.currentTarget, statusContent);
+									}}
+									onPointerLeave={hideTooltip}
 									className={`h-1.5 w-1.5 shrink-0 rounded-full ${
 										availability.workingNow
 											? "bg-emerald-400"
 											: "bg-foreground/25"
 									}`}
-									title={
-										availability.workingNow
-											? "Inside working hours now"
-											: "Outside working hours now"
-									}
 								/>
 								<span className='truncate text-xs font-medium'>
 									{zone.city}
@@ -332,19 +386,47 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 							</div>
 
 							<div className='relative h-6 w-full overflow-hidden rounded-full bg-foreground/5'>
-								{availability.segments.map((segment) => (
-									<div
-										key={segment.start}
-										title={`${zone.city}: ${formatMinuteLabel(
-											segment.start
-										)} – ${formatMinuteLabel(segment.end)} your time`}
-										className='absolute inset-y-1 z-0 rounded-md bg-emerald-500/60'
-										style={{
-											left: `${(segment.start / 1440) * 100}%`,
-											width: `${((segment.end - segment.start) / 1440) * 100}%`,
-										}}
-									/>
-								))}
+								{availability.segments.map((segment) => {
+									const windowLabel = `${formatMinuteLabel(
+										segment.start
+									)}–${formatMinuteLabel(segment.end)} your time`;
+									const content: TooltipContent = {
+										title: `${zone.city} working hours`,
+										badge: availability.workingNow
+											? "Working now"
+											: undefined,
+										detail: windowLabel,
+										footer: "09:00–17:00 local time",
+									};
+									return (
+										<div
+											key={segment.start}
+											tabIndex={0}
+											role='img'
+											data-working-segment
+											aria-label={`${zone.city} working hours: ${windowLabel}`}
+											onPointerEnter={(event) => {
+												if (event.pointerType === "touch") return;
+												showTooltip(event.currentTarget, content);
+											}}
+											onPointerLeave={hideTooltip}
+											onFocus={(event) =>
+												showTooltip(event.currentTarget, content)
+											}
+											onBlur={hideTooltip}
+											onKeyDown={(event) => {
+												if (event.key === "Escape") hideTooltip();
+											}}
+											className='absolute inset-y-1 z-0 cursor-default rounded-md bg-emerald-500/60 outline-none transition-colors hover:bg-emerald-400/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/70'
+											style={{
+												left: `${(segment.start / 1440) * 100}%`,
+												width: `${
+													((segment.end - segment.start) / 1440) * 100
+												}%`,
+											}}
+										/>
+									);
+								})}
 								{highlightBands}
 							</div>
 						</div>
@@ -359,26 +441,48 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 					<div className='relative h-5 w-full overflow-hidden rounded-full bg-foreground/5'>
 						{coverage
 							.filter((run) => run.count > 0)
-							.map((run) => (
-								<span
-									key={`${run.start}-${run.end}-${run.cities.join("|")}`}
-									title={`${formatMinuteLabel(
-										run.start
-									)}–${formatMinuteLabel(run.end)} · ${run.count} of ${
-										totalCities
-									} working — ${run.cities.map(cityFor).join(", ")}`}
-									className='absolute inset-y-0 z-0'
-									style={{
-										left: `${(run.start / 1440) * 100}%`,
-										width: `${((run.end - run.start) / 1440) * 100}%`,
-										backgroundColor: "#10b981",
-										opacity:
-											0.28 +
-											0.67 *
-												(run.count / Math.max(1, totalCities)),
-									}}
-								/>
-							))}
+							.map((run) => {
+								const windowLabel = `${formatMinuteLabel(
+									run.start
+								)}–${formatMinuteLabel(run.end)} your time`;
+								const cityList = run.cities.map(cityFor).join(" · ");
+								const content: TooltipContent = {
+									title: windowLabel,
+									badge: `${run.count} of ${totalCities} working`,
+									detail: cityList,
+								};
+								return (
+									<span
+										key={`${run.start}-${run.end}-${run.cities.join("|")}`}
+										tabIndex={0}
+										role='img'
+										data-coverage-run
+										aria-label={`${windowLabel}: ${run.count} of ${totalCities} working — ${cityList}`}
+										onPointerEnter={(event) => {
+											if (event.pointerType === "touch") return;
+											showTooltip(event.currentTarget, content);
+										}}
+										onPointerLeave={hideTooltip}
+										onFocus={(event) =>
+											showTooltip(event.currentTarget, content)
+										}
+										onBlur={hideTooltip}
+										onKeyDown={(event) => {
+											if (event.key === "Escape") hideTooltip();
+										}}
+										className='absolute inset-y-0 z-0 cursor-default outline-none transition-[filter] duration-150 hover:brightness-125 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/70'
+										style={{
+											left: `${(run.start / 1440) * 100}%`,
+											width: `${((run.end - run.start) / 1440) * 100}%`,
+											backgroundColor: "#10b981",
+											opacity:
+												0.28 +
+												0.67 *
+													(run.count / Math.max(1, totalCities)),
+										}}
+									/>
+								);
+							})}
 						{highlightBands}
 					</div>
 				</div>
@@ -461,6 +565,43 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 						</div>
 					</div>
 				</details>
+			)}
+			{createPortal(
+				tooltip ? (
+					<div
+						role='tooltip'
+						className={`pointer-events-none fixed z-[100] w-max max-w-[min(17rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-foreground/20 bg-background/95 px-3 py-2 text-xs shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-md ${
+							tooltip.below ? "" : "-translate-y-full"
+						}`}
+						style={{
+							left: `clamp(9rem, ${tooltip.x}px, calc(100vw - 9rem))`,
+							top: tooltip.top,
+						}}>
+						<div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+							<span className='font-semibold tabular-nums'>
+								{tooltip.title}
+							</span>
+							{tooltip.badge && (
+								<span
+									className={`inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold ${emeraldText}`}>
+									<span className='h-1.5 w-1.5 rounded-full bg-emerald-400' />
+									{tooltip.badge}
+								</span>
+							)}
+						</div>
+						{tooltip.detail && (
+							<p className='mt-1 text-[11px] leading-snug text-foreground/70'>
+								{tooltip.detail}
+							</p>
+						)}
+						{tooltip.footer && (
+							<p className='mt-0.5 text-[10px] leading-snug text-foreground/45'>
+								{tooltip.footer}
+							</p>
+						)}
+					</div>
+				) : null,
+				document.body
 			)}
 		</section>
 	);
