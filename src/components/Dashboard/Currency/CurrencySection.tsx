@@ -1,8 +1,10 @@
 import CurrencyDropdown from "@/components/ui/CurrencyDropdown";
 import { fetchHistoricalRates } from "@/api/endpoints/currencyExchange";
 import { UseCurrency } from "@/context/CurrencyContext";
+import { UseFxRates } from "@/context/FxRatesContext";
 import { UseTheme } from "@/context/ThemeContext";
 import { parseDateOnly } from "@/utils";
+import { formatExchangeRate, formatRateTimestamp } from "@/utils/currency";
 import { getRangeStats, invertRate } from "@/utils/rates";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -68,6 +70,8 @@ const CurrencySection = () => {
 		setFromCurrency,
 		setToCurrency,
 	} = UseCurrency();
+
+	const { fetchedAt, isStale } = UseFxRates();
 
 	// Fetch real historical rates (ECB daily reference rates via Frankfurter)
 	useEffect(() => {
@@ -252,21 +256,33 @@ const CurrencySection = () => {
 			</div>
 
 			<div className='mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-foreground/10 bg-foreground/5 px-3.5 py-2.5 text-xs'>
-				{loading && !exchangeRate ? (
+				{exchangeRate ? (
+					<div className='flex min-w-0 flex-col gap-0.5'>
+						<div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+							<span className='font-bold'>
+								1 {fromCurrency} = {formatExchangeRate(exchangeRate)}{" "}
+								{toCurrency}
+							</span>
+							{inverseRate && fromCurrency !== toCurrency && (
+								<span className='text-foreground/55'>
+									1 {toCurrency} = {formatExchangeRate(inverseRate)}{" "}
+									{fromCurrency}
+								</span>
+							)}
+						</div>
+						<span className='text-[10px] text-foreground/50'>
+							{fetchedAt
+								? `Rates as of ${formatRateTimestamp(fetchedAt)}${
+										isStale ? " · saved copy" : ""
+								  }`
+								: "Live rates"}
+							{error ? ` · ${error}` : ""}
+						</span>
+					</div>
+				) : loading ? (
 					<div className='h-4 w-48 animate-pulse rounded bg-foreground/15' />
 				) : error ? (
 					<span className='text-red-400'>{error}</span>
-				) : exchangeRate ? (
-					<div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-						<span className='font-bold'>
-							1 {fromCurrency} = {exchangeRate.toFixed(4)} {toCurrency}
-						</span>
-						{inverseRate && (
-							<span className='text-foreground/55'>
-								1 {toCurrency} = {inverseRate.toFixed(4)} {fromCurrency}
-							</span>
-						)}
-					</div>
 				) : null}
 				<div className='flex items-center gap-2'>
 					{stats && (
@@ -413,8 +429,9 @@ const CurrencySection = () => {
 							</AreaChart>
 						</ResponsiveContainer>
 						<p className='mt-2 text-center text-[11px] text-foreground/50'>
-							Source: European Central Bank daily reference rates via
-							Frankfurter (business days only).
+							Historical reference: European Central Bank daily rates via
+							Frankfurter (business days only). Live conversions above use
+							the current shared rates.
 						</p>
 					</>
 				) : (

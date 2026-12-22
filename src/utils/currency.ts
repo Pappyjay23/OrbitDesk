@@ -1,30 +1,69 @@
 import { currencySymbols } from "./constants";
 
 /**
- * Convert `amount` from `fromCurrency` into `toCurrency`.
+ * Cross-rate from a single USD-based table (`1 USD = usdRates[code] code`):
+ * `rate(from -> to) = usdRates[to] / usdRates[from]`.
  *
- * `ratesForToBase` is the exchange-rate table fetched with `toCurrency` as the
- * base: `1 toCurrency = ratesForToBase[code] code`. So converting an amount
- * that is already in `toCurrency` is a no-op, and converting FROM another
- * currency divides by its rate. Returns null when no usable rate exists.
+ * Both the Currency Converter and Finance use this helper so every pair is
+ * derived from the exact same snapshot and remains consistent/reciprocal.
+ * Returns null when either currency has no usable rate.
+ */
+export const getExchangeRate = (
+	fromCurrency: string | null | undefined,
+	toCurrency: string,
+	usdRates: Record<string, number> | null | undefined
+): number | null => {
+	const to = toCurrency.toUpperCase();
+	const from = (fromCurrency || to).toUpperCase();
+	if (from === to) return 1;
+	if (!usdRates) return null;
+
+	const fromRate = usdRates[from];
+	const toRate = usdRates[to];
+	if (
+		typeof fromRate !== "number" ||
+		!Number.isFinite(fromRate) ||
+		fromRate <= 0 ||
+		typeof toRate !== "number" ||
+		!Number.isFinite(toRate) ||
+		toRate <= 0
+	) {
+		return null;
+	}
+	return toRate / fromRate;
+};
+
+/**
+ * Convert `amount` from `fromCurrency` into `toCurrency` using the shared
+ * USD-based rate table. Returns null when no usable rate exists.
  */
 export const convertCurrencyAmount = (
 	amount: number,
 	fromCurrency: string | null | undefined,
 	toCurrency: string,
-	ratesForToBase: Record<string, number> | null | undefined
+	usdRates: Record<string, number> | null | undefined
 ): number | null => {
 	if (!Number.isFinite(amount)) return null;
 	const to = toCurrency.toUpperCase();
 	const from = (fromCurrency || to).toUpperCase();
 	if (from === to) return amount;
-	if (!ratesForToBase) return null;
 
-	const rate = ratesForToBase[from];
+	const rate = getExchangeRate(from, to, usdRates);
+	if (rate === null) return null;
+	return amount * rate;
+};
+
+/**
+ * Format a displayed exchange rate with enough precision for low-value
+ * currencies (e.g. "0.000721" instead of rounding to "0.0007").
+ */
+export const formatExchangeRate = (rate: number | null | undefined): string => {
 	if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
-		return null;
+		return "";
 	}
-	return amount / rate;
+	return new Intl.NumberFormat("en-US", {
+		maximumSignificantDigits: 6,
+	}).format(rate);
 };
 
 /**

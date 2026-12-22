@@ -1,6 +1,7 @@
 import CurrencyDropdown from "@/components/ui/CurrencyDropdown";
 import { UseCurrency } from "@/context/CurrencyContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { formatExchangeRate } from "@/utils/currency";
 import { invertRate } from "@/utils/rates";
 import { FiRefreshCw } from "react-icons/fi";
 import { ImLoop2 } from "react-icons/im";
@@ -50,7 +51,7 @@ const MiniCurrency = () => {
 								: error
 								? error
 								: exchangeRate
-								? `1 ${fromCurrency} = ${exchangeRate.toFixed(4)} ${toCurrency}`
+								? `1 ${fromCurrency} = ${formatExchangeRate(exchangeRate)} ${toCurrency}`
 								: "Fiat conversion"}
 						</p>
 					</div>
@@ -121,7 +122,7 @@ const MiniCurrency = () => {
 
 			{inverseRate && (
 				<p className='mt-2.5 text-[11px] text-foreground/50'>
-					1 {toCurrency} = {inverseRate.toFixed(4)} {fromCurrency}
+					1 {toCurrency} = {formatExchangeRate(inverseRate)} {fromCurrency}
 				</p>
 			)}
 		</div>

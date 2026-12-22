@@ -2,15 +2,13 @@ import {
 	createContext,
 	useContext,
 	useEffect,
+	useMemo,
 	useState,
 	type ReactNode,
 } from "react";
-import {
-	fetchCurrencies,
-	fetchExchangeRate,
-} from "@/api/endpoints/currencyExchange";
+import { UseFxRates } from "./FxRatesContext";
 import { currencyToCountryCode } from "@/utils/constants";
-import useNetworkStatus from "@/hooks/useNetworkStatus";
+import { getExchangeRate } from "@/utils/currency";
 import {
 	formatCalculatedAmount,
 	formatNumberForDisplay,
@@ -40,22 +38,34 @@ interface CurrencyContextType {
 	setToCurrency: (value: string) => void;
 }
 
-const CurrencyContext = createContext<CurrencyContextType | null>(
-	null
-);
+const CurrencyContext = createContext<CurrencyContextType | null>(null);
 
 export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
-	const { isOnline } = useNetworkStatus();
+	const { usdRates, loading, error } = UseFxRates();
 
-	const [currencies, setCurrencies] = useState<Currency[]>([]);
 	const [fromCurrency, setFromCurrency] = useState("USD");
 	const [toCurrency, setToCurrency] = useState("EUR");
 	const [fromAmount, setFromAmount] = useState("1");
 	const [displayAmount, setDisplayAmount] = useState("1");
 	const [toAmount, setToAmount] = useState("");
-	const [exchangeRate, setExchangeRate] = useState<number | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+
+	// Every pair is derived from the shared USD-based table, so Converter and
+	// Finance always agree for the same amount, pair and rate snapshot.
+	const currencies = useMemo<Currency[]>(
+		() =>
+			Object.keys(usdRates ?? {})
+				.sort()
+				.map((code) => ({
+					name: code,
+					countryCode: currencyToCountryCode[code],
+				})),
+		[usdRates]
+	);
+
+	const exchangeRate = useMemo(
+		() => getExchangeRate(fromCurrency, toCurrency, usdRates),
+		[fromCurrency, toCurrency, usdRates]
+	);
 
 	const getFlagUrl = (currencyCode: string): string | null => {
 		const countryCode = currencyToCountryCode[currencyCode];
@@ -63,49 +73,6 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 			? `https://flagcdn.com/24x18/${countryCode.toLowerCase()}.png`
 			: null;
 	};
-
-	// === Fetch All Currencies ===
-	useEffect(() => {
-		const fetchAllCurrencies = async () => {
-			try {
-				const data = await fetchCurrencies();
-				const currencyList: Currency[] = Object.keys(data.rates).map(
-					(code) => ({
-						name: code,
-						countryCode: currencyToCountryCode[code],
-					})
-				);
-				setCurrencies(currencyList);
-			} catch (err) {
-				console.error("Failed to fetch currencies:", err);
-			}
-		};
-		fetchAllCurrencies();
-	}, []);
-
-	// === Fetch Exchange Rate ===
-	useEffect(() => {
-		const fetchRate = async () => {
-			if (!fromCurrency || !toCurrency) return;
-
-			setLoading(true);
-			setError(null);
-			try {
-				const data = await fetchExchangeRate(fromCurrency);
-				const rate: number = data.rates[toCurrency];
-				setExchangeRate(rate);
-				// toAmount is recomputed by the conversion effect below when the
-				// rate changes, keeping this effect independent of fromAmount.
-			} catch (err) {
-				setError("Failed to fetch currency exchange rates");
-				console.error(err);
-			} finally {
-				setLoading(false);
-			}
-		};
-
-		fetchRate();
-	}, [fromCurrency, toCurrency, isOnline]);
 
 	// === Update conversion dynamically ===
 	useEffect(() => {

@@ -17,8 +17,8 @@ import {
 	useEffect,
 	useState,
 } from "react";
-import { fetchExchangeRate } from "@/api/endpoints/currencyExchange";
 import { UserAuth } from "./AuthContext";
+import { UseFxRates } from "./FxRatesContext";
 import {
 	addTransactionToSupabase,
 	buildTransactionInsertRow,
@@ -50,28 +50,6 @@ export type TransactionType = {
 	currency?: string;
 	date: string;
 	time: string;
-};
-
-type FxCacheEntry = {
-	/** Rates relative to the cache key base: 1 BASE = rates[CODE] CODE */
-	rates: Record<string, number>;
-	fetchedAt: number;
-};
-
-type FxCache = Record<string, FxCacheEntry>;
-
-const FX_CACHE_KEY = "orbitdesk_fx_rates_v1";
-const FX_TTL_MS = 10 * 60 * 1000;
-
-const readFxCache = (): FxCache => {
-	try {
-		const raw = localStorage.getItem(FX_CACHE_KEY);
-		if (!raw) return {};
-		const parsed = JSON.parse(raw);
-		return parsed && typeof parsed === "object" ? (parsed as FxCache) : {};
-	} catch {
-		return {};
-	}
 };
 
 interface FinanceContextType {
@@ -128,52 +106,12 @@ export const FinanceProvider = ({
 	const [showFinanceModal, setShowFinanceModal] = useState<boolean>(false);
 	const [showBalance, setShowBalance] = useState<boolean>(true);
 
-	// === Exchange rates for display-currency conversion ===
-	// One rate table per display currency (base), cached for offline use.
-	const [fxCache, setFxCache] = useState<FxCache>(() => readFxCache());
-	const [ratesLoading, setRatesLoading] = useState<boolean>(false);
-
-	useEffect(() => {
-		try {
-			localStorage.setItem(FX_CACHE_KEY, JSON.stringify(fxCache));
-		} catch (cacheError) {
-			console.error("Failed to persist FX cache:", cacheError);
-		}
-	}, [fxCache]);
-
-	useEffect(() => {
-		if (!isOnline) return;
-		const base = globalFinanceCurrency.toUpperCase();
-		const cached = fxCache[base];
-		if (cached && Date.now() - cached.fetchedAt < FX_TTL_MS) return;
-
-		let cancelled = false;
-		setRatesLoading(true);
-		fetchExchangeRate(base)
-			.then((data) => {
-				if (cancelled) return;
-				const rates = data?.rates;
-				if (rates && typeof rates === "object") {
-					setFxCache((prev) => ({
-						...prev,
-						[base]: {
-							rates: rates as Record<string, number>,
-							fetchedAt: Date.now(),
-						},
-					}));
-				}
-			})
-			.catch((ratesError) => {
-				console.error(`Failed to fetch FX rates for ${base}:`, ratesError);
-			})
-			.finally(() => {
-				if (!cancelled) setRatesLoading(false);
-			});
-
-		return () => {
-			cancelled = true;
-		};
-	}, [globalFinanceCurrency, isOnline, fxCache]);
+	// Shared USD-based FX snapshot used by both Converter and Finance.
+	const {
+		usdRates,
+		loading: ratesLoading,
+		fetchedAt: fxRatesUpdatedAt,
+	} = UseFxRates();
 
 	const convertAmount = useCallback(
 		(amount: number, fromCurrency?: string | null): number | null =>
@@ -181,9 +119,9 @@ export const FinanceProvider = ({
 				amount,
 				fromCurrency,
 				globalFinanceCurrency,
-				fxCache[globalFinanceCurrency.toUpperCase()]?.rates
+				usdRates
 			),
-		[fxCache, globalFinanceCurrency]
+		[usdRates, globalFinanceCurrency]
 	);
 
 	const convertTotal = useCallback(
@@ -456,9 +394,6 @@ export const FinanceProvider = ({
 	useEffect(() => {
 		localStorage.setItem("globalFinanceCurrency", globalFinanceCurrency);
 	}, [globalFinanceCurrency]);
-
-	const fxRatesUpdatedAt =
-		fxCache[globalFinanceCurrency.toUpperCase()]?.fetchedAt ?? null;
 
 	const values = {
 		transactions,
