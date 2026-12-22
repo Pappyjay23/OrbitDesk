@@ -123,7 +123,11 @@ const LandingScreen = () => {
 				<div className='relative z-10 m-auto w-[80%] aspect-video bg-background/10 bg-background-10 backdrop-blur-xl border border-white/30 p-1 rounded-lg shadow-2xl flex items-center justify-center hover:scale-110 transition-all duration-700 ease-in-out'>
 					<img
 						src='/landing.jpg'
-						alt='Landing Preview'
+						alt='OrbitDesk dashboard preview'
+						width={1920}
+						height={1080}
+						decoding='async'
+						draggable={false}
 						className='w-full h-full object-cover'
 					/>
 				</div>
