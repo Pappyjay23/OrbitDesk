@@ -1,5 +1,7 @@
 /**
  * Capture the desktop dark-mode screenshot gallery in docs/screenshots/.
+ * Also refreshes the landing page's dashboard hero image (public/landing.jpg)
+ * and the 1200x630 Open Graph share card (public/og-image.jpg).
  *
  * Usage:
  *   npm run screenshots
@@ -9,12 +11,16 @@
  * captures every feature, and restores any temporary state it changes.
  */
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { chromium } from "@playwright/test";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const outDir = join(root, "docs", "screenshots");
+const publicDir = join(root, "public");
+const distDir = join(root, "dist");
 const port = Number(process.env.SCREENSHOT_PORT || 4174);
 const externalUrl = process.env.SCREENSHOT_URL;
 const baseURL = externalUrl || `http://localhost:${port}`;
@@ -23,6 +29,11 @@ const shortcut = process.platform === "darwin" ? "Meta+k" : "Control+k";
 // Standard 100% desktop capture: 1440 CSS px wide, 1:1 pixels.
 const CSS_WIDTH = 1440;
 const cssHeight = (outputHeight) => outputHeight;
+// Landing hero preview and 1200x630 Open Graph share card.
+const HERO_WIDTH = 1920;
+const HERO_HEIGHT = 1080;
+const OG_WIDTH = 1200;
+const OG_HEIGHT = 630;
 
 let server = null;
 
@@ -92,6 +103,240 @@ async function goto(page, path, height = 1000) {
 	await page.waitForTimeout(1200);
 }
 
+async function writeAsset(filename, buffer) {
+	await writeFile(join(publicDir, filename), buffer);
+	// `dist/` is what the preview server is serving from; keep it in sync so
+	// this run's landing capture and subsequent previews use the fresh asset.
+	if (existsSync(distDir)) {
+		await writeFile(join(distDir, filename), buffer);
+	}
+	console.log(
+		`wrote public/${filename} (${Math.round(buffer.length / 1024)} KB)`
+	);
+}
+
+function dataUri(path, mime) {
+	return `data:${mime};base64,${readFileSync(path).toString("base64")}`;
+}
+
+function buildOgImageHtml(heroBuffer) {
+	const logo = dataUri(join(publicDir, "logo.png"), "image/png");
+	const hero = `data:image/jpeg;base64,${heroBuffer.toString("base64")}`;
+	const font = (name) =>
+		dataUri(join(publicDir, "fonts", "Satoshi", name), "font/woff2");
+	const regular = font("Satoshi-Regular.woff2");
+	const medium = font("Satoshi-Medium.woff2");
+	const bold = font("Satoshi-Bold.woff2");
+
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Satoshi"; font-weight: 400; src: url("${regular}") format("woff2"); }
+  @font-face { font-family: "Satoshi"; font-weight: 500; src: url("${medium}") format("woff2"); }
+  @font-face { font-family: "Satoshi"; font-weight: 700; src: url("${bold}") format("woff2"); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: ${OG_WIDTH}px; height: ${OG_HEIGHT}px; overflow: hidden; }
+  body { font-family: "Satoshi", system-ui, sans-serif; background: #060608; color: #fff; }
+  .card {
+    position: relative;
+    width: ${OG_WIDTH}px;
+    height: ${OG_HEIGHT}px;
+    padding: 50px 60px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    background:
+      radial-gradient(720px 460px at 88% 42%, rgba(255, 255, 255, 0.11), transparent 62%),
+      radial-gradient(560px 420px at 4% 108%, rgba(110, 132, 255, 0.18), transparent 66%),
+      linear-gradient(135deg, #07070a 0%, #0c0d13 52%, #050506 100%);
+  }
+  .orbit { position: absolute; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.07); pointer-events: none; }
+  .orbit-one { width: 780px; height: 780px; right: -280px; top: -120px; }
+  .orbit-two { width: 520px; height: 520px; right: -130px; top: 40px; border-color: rgba(255, 255, 255, 0.1); }
+  .dot-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(120deg, transparent 35%, #000 100%);
+    -webkit-mask-image: linear-gradient(120deg, transparent 35%, #000 100%);
+    pointer-events: none;
+  }
+  .brand { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; }
+  .brand-mark {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.92);
+    overflow: hidden; background: #000; flex-shrink: 0;
+  }
+  .brand-mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .brand-name { font-size: 27px; font-weight: 700; letter-spacing: -0.02em; }
+  .live-pill {
+    margin-left: 6px; display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 13px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05);
+    font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.72);
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 12px rgba(74, 222, 128, 0.8); }
+  .hero-row { position: relative; z-index: 2; display: flex; align-items: center; gap: 44px; flex: 1; padding: 14px 0 10px; }
+  .copy { width: 460px; flex-shrink: 0; }
+  .eyebrow {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.52); margin-bottom: 14px;
+  }
+  h1 { font-size: 56px; line-height: 1.05; font-weight: 700; letter-spacing: -0.035em; }
+  .sub { margin-top: 18px; max-width: 430px; font-size: 19px; line-height: 1.42; font-weight: 500; color: rgba(255, 255, 255, 0.7); }
+  .preview-wrap { position: relative; flex: 1; min-width: 0; }
+  .preview-glow {
+    position: absolute; inset: 14% -8% -12% -8%;
+    background: radial-gradient(closest-side, rgba(140, 160, 255, 0.22), transparent 75%);
+    filter: blur(24px);
+  }
+  .preview {
+    position: relative; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16); background: #0a0a0d;
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65);
+    transform: rotate(-0.8deg);
+  }
+  .browser-bar {
+    height: 30px; display: flex; align-items: center; gap: 6px;
+    padding: 0 12px; background: #13141a; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .browser-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
+  .browser-url {
+    margin-left: 10px; flex: 1; height: 16px; border-radius: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 500; color: rgba(255, 255, 255, 0.5);
+  }
+  .preview img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .features { position: relative; z-index: 2; display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip {
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.045);
+    font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.78);
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="orbit orbit-one"></div>
+    <div class="orbit orbit-two"></div>
+    <div class="dot-grid"></div>
+
+    <div class="brand">
+      <div class="brand-mark"><img src="${logo}" alt=""></div>
+      <span class="brand-name">OrbitDesk</span>
+      <span class="live-pill"><span class="live-dot"></span>Try the live demo</span>
+    </div>
+
+    <div class="hero-row">
+      <div class="copy">
+        <div class="eyebrow">Global work, in sync</div>
+        <h1>Your command<br>center for<br>global work.</h1>
+        <p class="sub">World clocks, timezone-aware tasks, finance and live FX — in one offline-first PWA.</p>
+      </div>
+      <div class="preview-wrap">
+        <div class="preview-glow"></div>
+        <div class="preview">
+          <div class="browser-bar">
+            <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+            <span class="browser-url">orbit-desk-vp.vercel.app</span>
+          </div>
+          <img src="${hero}" alt="">
+        </div>
+      </div>
+    </div>
+
+    <div class="features">
+      <span class="chip">World clocks + meeting planner</span>
+      <span class="chip">Timezone-aware tasks</span>
+      <span class="chip">Finance + live FX</span>
+      <span class="chip">Offline-first PWA</span>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+async function captureDashboardHero(page) {
+	await page.setViewportSize({ width: HERO_WIDTH, height: HERO_HEIGHT });
+	await page.waitForTimeout(1200);
+	const hero = await page.screenshot({
+		type: "jpeg",
+		quality: 84,
+		animations: "disabled",
+	});
+	await page.setViewportSize({ width: CSS_WIDTH, height: cssHeight(1000) });
+	await page.waitForTimeout(500);
+	await writeAsset("landing.jpg", hero);
+	return hero;
+}
+
+async function captureOgImage(browser, heroBuffer) {
+	const ogPage = await browser.newPage({
+		viewport: { width: OG_WIDTH, height: OG_HEIGHT },
+		deviceScaleFactor: 1,
+	});
+	try {
+		await ogPage.setContent(buildOgImageHtml(heroBuffer), {
+			waitUntil: "load",
+		});
+		await ogPage.evaluate(async () => {
+			await document.fonts.ready;
+			await Promise.all(
+				Array.from(document.images).map((image) =>
+					image.complete
+						? Promise.resolve()
+						: new Promise((resolve) => {
+								image.addEventListener("load", resolve, { once: true });
+								image.addEventListener("error", resolve, { once: true });
+							})
+				)
+			);
+		});
+		await ogPage.waitForTimeout(250);
+		const og = await ogPage.screenshot({
+			type: "jpeg",
+			quality: 88,
+			animations: "disabled",
+		});
+		await writeAsset("og-image.jpg", og);
+	} finally {
+		await ogPage.close().catch(() => {});
+	}
+}
+
+async function captureLandingPage(browser) {
+	const landingContext = await browser.newContext({
+		viewport: { width: CSS_WIDTH, height: cssHeight(1000) },
+		deviceScaleFactor: 1,
+		colorScheme: "dark",
+		serviceWorkers: "block",
+	});
+	await landingContext.addInitScript(() =>
+		localStorage.setItem("theme", "dark")
+	);
+	const landingPage = await landingContext.newPage();
+	try {
+		await landingPage.goto(`${baseURL}/landing`, {
+			waitUntil: "domcontentloaded",
+		});
+		await landingPage
+			.getByRole("button", { name: /Try the live demo/i })
+			.waitFor({ state: "visible" });
+		await landingPage.waitForFunction(() => {
+			const image = document.querySelector('img[src="/landing.jpg"]');
+			return image && image.complete && image.naturalWidth > 0;
+		});
+		await shot(landingPage, "landing.jpg", { wait: 1200 });
+	} finally {
+		await landingContext.close().catch(() => {});
+	}
+}
+
 async function main() {
 	await startServer();
 
@@ -110,17 +355,25 @@ async function main() {
 	let offline = false;
 
 	try {
-		// 1. Public landing
-		await page.goto(`${baseURL}/landing`, { waitUntil: "networkidle" });
-		await shot(page, "landing.jpg", { wait: 1400 });
-
-		// Sign into the seeded demo workspace.
-		await page.getByRole("button", { name: /Try the live demo/i }).click();
+		// Sign into the seeded demo workspace through the landing CTA.
+		await page.goto(`${baseURL}/landing`, { waitUntil: "domcontentloaded" });
+		const demoButton = page.getByRole("button", {
+			name: /Try the live demo/i,
+		});
+		await demoButton.waitFor({ state: "visible" });
+		await page.waitForTimeout(1200);
+		await demoButton.click();
 		await page.waitForURL("**/dashboard", { timeout: 30_000 });
 		await page.getByText(/Welcome back, Demo/i).waitFor({ timeout: 20_000 });
 		await page.waitForTimeout(2200);
 		await dismissNotificationPrompt(page);
 		await page.waitForTimeout(500);
+
+		// 1. Landing hero dashboard preview (1920x1080) + 1200x630 OG share card.
+		const hero = await captureDashboardHero(page);
+		await captureOgImage(browser, hero);
+		// Recapture the public landing page with the refreshed hero image in place.
+		await captureLandingPage(browser);
 
 		// 2. Home dashboard
 		await shot(page, "home.jpg", { wait: 900 });

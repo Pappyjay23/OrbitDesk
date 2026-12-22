@@ -194,7 +194,7 @@ npm run preview   # serve the production build
 | `npm run test:watch` | Vitest watch mode |
 | `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (13 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, offline ordering, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
-| `npm run screenshots` | Build, start preview on port 4174, sign into the seeded demo and regenerate the full desktop dark-mode gallery in `docs/screenshots/` (restores temporary state; uses Chrome via Playwright) |
+| `npm run screenshots` | Build, start preview on port 4174, sign into the seeded demo and regenerate the full desktop dark-mode gallery in `docs/screenshots/`, the landing hero dashboard preview (`public/landing.jpg`) and the 1200×630 Open Graph card (`public/og-image.jpg`) (restores temporary state; uses Chrome via Playwright) |
 
 CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
 
