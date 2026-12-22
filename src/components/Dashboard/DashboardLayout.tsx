@@ -12,7 +12,6 @@ import {
 } from "react-icons/io5";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import Avatar from "../ui/Avatar";
-import FocusMode from "./FocusMode";
 import MusicPlayer from "./MusicPlayer";
 import MusicPlayerModal from "./MusicPlayerModal";
 import { MdOutlineTimer } from "react-icons/md";
@@ -29,7 +28,6 @@ const DashboardLayout = () => {
 	const isDarkTheme = theme === "dark";
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const [showMusicPlayerModal, setShowMusicPlayerModal] = useState(false);
-	const [showFocusMode, setShowFocusMode] = useState(false);
 	const [showBackOnline, setShowBackOnline] = useState(false);
 	const wasOffline = useRef(false);
 	const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
@@ -331,14 +329,13 @@ const DashboardLayout = () => {
 					</div>
 					<div className='relative z-50 bg-foreground/5 bg-foreground-5 border-foreground/10 border-foreground-10 border shadow-md backdrop-blur-md mb-3 rounded-full p-2 flex justify-between items-center text-xs ml-auto w-fit'>
 						<div className='flex items-center gap-2 md:gap-3'>
-							<button
-								type='button'
-								onClick={() => setShowFocusMode(true)}
+							<Link
+								to='/focus'
 								aria-label='Open focus mode'
-								className='flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold hover:bg-foreground/10 cursor-pointer transition-colors'>
+								className='flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold hover:bg-foreground/10 transition-colors'>
 								<MdOutlineTimer className='text-base' />
 								<span className='hidden sm:inline'>Focus</span>
-							</button>
+							</Link>
 							<MusicPlayer setShowMusicPlayerModal={setShowMusicPlayerModal} />
 							<div className='[@media(max-width:330px)]:hidden bg-foreground rounded-full h-8 w-8 shadow-sm flex items-center justify-center font-bold text-sm text-background overflow-hidden cursor-default'>
 								<Avatar />
@@ -353,10 +350,6 @@ const DashboardLayout = () => {
 			<MusicPlayerModal
 				isOpen={showMusicPlayerModal}
 				onClose={() => setShowMusicPlayerModal(false)}
-			/>
-			<FocusMode
-				isOpen={showFocusMode}
-				onClose={() => setShowFocusMode(false)}
 			/>
 			<NotificationPermissionModal />
 			<MissedRemindersModal />

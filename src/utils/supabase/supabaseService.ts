@@ -295,33 +295,3 @@ export const fetchUserTasksFromSupabase = async (user: User): Promise<Task[]> =>
 		} as Task;
 	});
 };
-
-export type FocusSessionInput = {
-	taskId?: string | null;
-	startedAt: string;
-	durationSeconds: number;
-	completed: boolean;
-};
-
-/** Log a completed or partial focus block. Throws so the UI can toast. */
-export const saveFocusSessionToSupabase = async (
-	focusSession: FocusSessionInput,
-	user: User
-) => {
-	if (!user) return;
-
-	const { error } = await supabase.from("focus_sessions").insert([
-		{
-			user_id: user.id,
-			task_id: focusSession.taskId ?? null,
-			started_at: focusSession.startedAt,
-			duration_seconds: Math.max(
-				1,
-				Math.min(14400, Math.round(focusSession.durationSeconds))
-			),
-			completed: focusSession.completed,
-		},
-	]);
-
-	if (error) throw error;
-};

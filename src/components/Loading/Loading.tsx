@@ -4,7 +4,7 @@ const LoadingScreen = () => {
 	const { theme } = UseTheme();
 
 	return (
-		<div className='flex h-full flex-col items-center justify-center bg-background relative'>
+		<div className='relative flex min-h-svh w-full flex-col items-center justify-center bg-background'>
 			{/* <img
 				src='/offline-bg.jpg'
 				alt='Background'

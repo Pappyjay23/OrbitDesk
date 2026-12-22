@@ -10,6 +10,7 @@ const AuthCallback = lazy(() => import("@/components/Auth/AuthCallBack"));
 const CurrencyScreen = lazy(() => import("@/screens/Dashboard/Currency"));
 const FinanceScreen = lazy(() => import("@/screens/Dashboard/Finance"));
 const HomeScreen = lazy(() => import("@/screens/Dashboard/Home"));
+const FocusScreen = lazy(() => import("@/screens/Focus/Focus"));
 const SingleFinanceScreen = lazy(() => import("@/screens/Dashboard/SingleFinance"));
 const TaskManagerScreen = lazy(() => import("@/screens/Dashboard/TaskManager"));
 const WorldClockScreen = lazy(() => import("@/screens/Dashboard/WorldClock"));
@@ -29,6 +30,9 @@ const routes: AppRoute[] = [
 	{ path: "/", element: <RootRedirect /> },
 
 	{ path: "/auth/v1/callback", element: <AuthCallback /> },
+
+	// Full-screen distraction-free Focus workspace (no dashboard sidebar).
+	{ path: "/focus", element: <FocusScreen />, protected: true },
 
 	{
 		path: "/dashboard",
