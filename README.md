@@ -31,6 +31,7 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 - **Zero-friction live demo** — the landing and login screens have a **"Try the live demo"** button that opens a pre-seeded workspace (`demo@orbitdesk.app` / `OrbitDeskDemo!2026`) in one click; a slim banner reminds visitors it's a temporary showcase.
 
 - **World clocks that are actually correct** — IANA timezone engine built directly on `Intl.DateTimeFormat` (never locale-string round-trips). DST-aware, half-hour/45-minute zones, date-line crossings, GMT offsets (`GMT+0`, `GMT+5:30`), relative deltas ("3h behind you"), and honest 09:00–17:00 working-hours status. The city picker uses `Intl.supportedValuesOf("timeZone")` — no network dependency.
+- **Meeting planner** — on the World Clock page, a DST-aware planner computes shared 09:00–17:00 working hours across every city you track (15-minute resolution) and shows the overlapping windows on your own clock, with per-city availability bars and a "working now" indicator.
 - **Global task manager with push reminders** — Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`), so travel never silently moves a deadline. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
 - **Focus mode ("your own world")** — a full-screen `/focus` workspace with no sidebar: choose **15 / 25 / 50 min** presets or a custom 1–180 minute duration (remembered across visits), run a countdown in fixed-slot `ClockTime` digits, and control your music (play/pause/next + current track) right there. `Escape` or “Back to dashboard” returns; no data is stored from focus sessions.
 - **Multi-currency finance tracker** — Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled.
@@ -210,7 +211,7 @@ tests/unit/                            Vitest suites
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
 - Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state
-- Timezone overlap/meeting planner with client-local task times and `.ics` export, command palette, notification preferences, unified outbox + sync-status chip, finance insights, ZIP data export
+- Client-local task times and `.ics` calendar export, command palette, notification preferences, unified outbox + sync-status chip, finance insights, ZIP data export
 
 ## ✍ Credits
 

@@ -1,5 +1,6 @@
 import AddCityModal from "@/components/Dashboard/WorldClock/AddCityModal";
 import DeleteCityModal from "@/components/Dashboard/WorldClock/DeleteCityModal";
+import MeetingPlanner from "@/components/Dashboard/WorldClock/MeetingPlanner";
 import LoadingScreen from "@/components/Loading/Loading";
 import ClockTime from "@/components/ui/ClockTime";
 import { UseTheme } from "@/context/ThemeContext";
@@ -110,6 +111,9 @@ const WorldClockScreen = () => {
 					</button>
 				</div>
 			)}
+
+			{/* Meeting planner: shared working hours across all displayed cities */}
+			<MeetingPlanner timeZones={timeZones} />
 
 			{/* Timezone Cards */}
 			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'>
