@@ -1,19 +1,28 @@
 import CurrencyDropdown from "@/components/ui/CurrencyDropdown";
+import { fetchHistoricalRates } from "@/api/endpoints/currencyExchange";
 import { UseCurrency } from "@/context/CurrencyContext";
 import { UseTheme } from "@/context/ThemeContext";
-import { fetchHistoricalRates } from "@/api/endpoints/currencyExchange";
 import { parseDateOnly } from "@/utils";
-import { useEffect, useState } from "react";
+import { getRangeStats, invertRate } from "@/utils/rates";
+import { useEffect, useMemo, useState } from "react";
+import {
+	FiCheck,
+	FiCopy,
+	FiRefreshCw,
+	FiTrendingDown,
+	FiTrendingUp,
+} from "react-icons/fi";
 import { ImLoop2 } from "react-icons/im";
 import {
+	Area,
+	AreaChart,
 	CartesianGrid,
-	Line,
-	LineChart,
 	ResponsiveContainer,
 	Tooltip,
 	XAxis,
 	YAxis,
 } from "recharts";
+import { toast } from "sonner";
 
 interface HistoricalDataPoint {
 	date: string;
@@ -21,11 +30,15 @@ interface HistoricalDataPoint {
 	rate: number;
 }
 
-const RANGE_TO_DAYS: Record<"7d" | "30d" | "90d", number> = {
+type TimeRange = "7d" | "30d" | "90d";
+
+const RANGE_TO_DAYS: Record<TimeRange, number> = {
 	"7d": 7,
 	"30d": 30,
 	"90d": 90,
 };
+const RANGES: TimeRange[] = ["7d", "30d", "90d"];
+const QUICK_AMOUNTS = [100, 500, 1000];
 
 const CurrencySection = () => {
 	const { theme } = UseTheme();
@@ -36,12 +49,14 @@ const CurrencySection = () => {
 	);
 	const [historyLoading, setHistoryLoading] = useState(false);
 	const [historyError, setHistoryError] = useState<string | null>(null);
-	const [timeRange, setTimeRange] = useState<"7d" | "30d" | "90d">("7d");
+	const [timeRange, setTimeRange] = useState<TimeRange>("7d");
+	const [copied, setCopied] = useState(false);
 
 	const {
 		currencies,
 		fromCurrency,
 		toCurrency,
+		fromAmount,
 		displayAmount,
 		toAmount,
 		exchangeRate,
@@ -49,6 +64,7 @@ const CurrencySection = () => {
 		error,
 		handleSwap,
 		handleFromAmountChange,
+		setFromAmountValue,
 		setFromCurrency,
 		setToCurrency,
 	} = UseCurrency();
@@ -105,88 +121,202 @@ const CurrencySection = () => {
 		};
 	}, [fromCurrency, toCurrency, timeRange]);
 
+	const inverseRate = invertRate(exchangeRate);
+	const stats = useMemo(
+		() => getRangeStats(historicalData.map((point) => point.rate)),
+		[historicalData]
+	);
+	const trendUp = (stats?.changePct ?? 0) > 0;
+	const trendDown = (stats?.changePct ?? 0) < 0;
+	const chartColor = trendDown ? "#f87171" : trendUp ? "#34d399" : "#818cf8";
+
+	const handleCopy = async () => {
+		if (!toAmount) return;
+		try {
+			await navigator.clipboard.writeText(toAmount.replace(/,/g, ""));
+			setCopied(true);
+			toast.success("Converted amount copied");
+			setTimeout(() => setCopied(false), 1500);
+		} catch {
+			toast.error("Couldn't copy the amount");
+		}
+	};
+
 	return (
 		<div
-			className={`flex-1 border border-foreground/20 border-foreground-20 rounded-lg p-4 h-full ${
+			className={`flex h-full flex-1 flex-col rounded-2xl border border-foreground/20 p-4 md:p-5 ${
 				isDark
-					? "shadow-[inset_0_2px_10px_rgba(255,255,255,0.10),0_2px_8px_rgba(0,0,0,0.16)]"
-					: "shadow-lg"
+					? "bg-foreground/[0.03] shadow-[inset_0_2px_10px_rgba(255,255,255,0.10),0_2px_8px_rgba(0,0,0,0.16)]"
+					: "bg-background shadow-lg"
 			}`}>
 			{/* Header */}
-			<div className='flex flex-col items-center gap-2 mb-4'>
-				<h1 className='text-base md:text-xl font-bold text-center'>
-					Currency Exchange
-				</h1>
-				{exchangeRate && !loading && !error && (
-					<h1 className='text-2xl md:text-3xl font-bold text-center'>
-						1 {fromCurrency} = {exchangeRate.toFixed(4)} {toCurrency}
+			<div className='mb-4 flex items-center gap-3'>
+				<div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background'>
+					<FiRefreshCw className='text-lg' />
+				</div>
+				<div>
+					<h1 className='text-base font-bold leading-tight md:text-lg'>
+						Currency Exchange
 					</h1>
-				)}
-				{loading && (
-					<p className='text-sm text-foreground/60 text-foreground-60 text-center'>
-						Loading rates...
+					<p className='text-xs text-foreground/60'>
+						Fiat conversion with ECB reference history
 					</p>
-				)}
-				{error && <p className='text-sm text-red-500 text-center'>{error}</p>}
+				</div>
 			</div>
 
 			{/* Converter */}
-			<div className='flex flex-col sm:flex-row items-center justify-between gap-3'>
-				{/* From Input */}
-				<div className='flex items-center gap-2 justify-between border border-foreground/30 border-foreground-30 shadow p-3 rounded-lg flex-1 w-full'>
-					<CurrencyDropdown
-						value={fromCurrency}
-						onChange={setFromCurrency}
-						currencies={currencies}
-					/>
-					<input
-						type='text'
-						value={displayAmount}
-						onChange={handleFromAmountChange}
-						placeholder='1.00'
-						className='border-none outline-none text-2xl text-right no-spinner w-[100px] sm:w-[120px] max-w-[45%] bg-transparent'
-					/>
-				</div>
+			<div className='flex flex-col items-stretch gap-3 sm:flex-row sm:items-center'>
+				<label className='flex flex-1 flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3.5 py-3 transition-colors focus-within:border-foreground/50'>
+					<span className='text-[11px] font-semibold uppercase tracking-wider text-foreground/55'>
+						You send
+					</span>
+					<div className='flex items-center justify-between gap-3'>
+						<CurrencyDropdown
+							value={fromCurrency}
+							onChange={setFromCurrency}
+							currencies={currencies}
+						/>
+						<input
+							type='text'
+							value={displayAmount}
+							onChange={handleFromAmountChange}
+							placeholder='1.00'
+							aria-label={`Amount in ${fromCurrency}`}
+							className='min-w-0 flex-1 bg-transparent text-right text-2xl font-bold outline-none md:text-[1.75rem]'
+						/>
+					</div>
+				</label>
 
-				{/* Swap Icon */}
 				<button
+					type='button'
 					onClick={handleSwap}
 					aria-label='Swap currencies'
-					className='rounded-full p-2 md:p-3 bg-foreground text-background flex-shrink-0 hover:opacity-80 transition-opacity cursor-pointer'>
-					<ImLoop2 className='text-xs md:text-base' />
+					className='mx-auto shrink-0 cursor-pointer rounded-full bg-foreground p-3 text-background shadow-md transition-transform duration-300 hover:rotate-180 active:scale-95'>
+					<ImLoop2 className='text-base' />
 				</button>
 
-				{/* To Input */}
-				<div className='flex items-center gap-2 justify-between border border-foreground/30 border-foreground-30 shadow p-3 rounded-lg flex-1 w-full'>
-					<CurrencyDropdown
-						value={toCurrency}
-						onChange={setToCurrency}
-						currencies={currencies}
-					/>
-					<input
-						type='text'
-						value={toAmount}
-						readOnly
-						placeholder='0.00'
-						className='border-none outline-none text-2xl text-right no-spinner w-[100px] sm:w-[120px] max-w-[45%] bg-transparent'
-					/>
+				<label className='flex flex-1 flex-col gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/5 px-3.5 py-3 transition-colors focus-within:border-foreground/50'>
+					<span className='text-[11px] font-semibold uppercase tracking-wider text-foreground/55'>
+						You get
+					</span>
+					<div className='flex items-center justify-between gap-3'>
+						<CurrencyDropdown
+							value={toCurrency}
+							onChange={setToCurrency}
+							currencies={currencies}
+						/>
+						<div className='flex min-w-0 items-center gap-1.5'>
+							<input
+								type='text'
+								value={toAmount}
+								readOnly
+								placeholder='0.00'
+								aria-label={`Converted amount in ${toCurrency}`}
+								className='min-w-0 w-full bg-transparent text-right text-2xl font-bold outline-none md:text-[1.75rem]'
+							/>
+							<button
+								type='button'
+								onClick={handleCopy}
+								disabled={!toAmount}
+								aria-label='Copy converted amount'
+								className='shrink-0 cursor-pointer rounded-full p-1.5 text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground disabled:cursor-default disabled:opacity-30'>
+								{copied ? (
+									<FiCheck className='text-emerald-400' />
+								) : (
+									<FiCopy />
+								)}
+							</button>
+						</div>
+					</div>
+				</label>
+			</div>
+
+			{/* Quick amounts + rate strip */}
+			<div className='mt-3 flex flex-wrap items-center gap-2'>
+				<span className='text-[11px] text-foreground/50'>Quick</span>
+				{QUICK_AMOUNTS.map((amount) => (
+					<button
+						key={amount}
+						type='button'
+						onClick={() => setFromAmountValue(String(amount))}
+						className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+							Number(fromAmount) === amount
+								? "border-foreground bg-foreground text-background"
+								: "border-foreground/15 hover:bg-foreground/10"
+						}`}>
+						{amount.toLocaleString()} {fromCurrency}
+					</button>
+				))}
+			</div>
+
+			<div className='mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-foreground/10 bg-foreground/5 px-3.5 py-2.5 text-xs'>
+				{loading && !exchangeRate ? (
+					<div className='h-4 w-48 animate-pulse rounded bg-foreground/15' />
+				) : error ? (
+					<span className='text-red-400'>{error}</span>
+				) : exchangeRate ? (
+					<div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+						<span className='font-bold'>
+							1 {fromCurrency} = {exchangeRate.toFixed(4)} {toCurrency}
+						</span>
+						{inverseRate && (
+							<span className='text-foreground/55'>
+								1 {toCurrency} = {inverseRate.toFixed(4)} {fromCurrency}
+							</span>
+						)}
+					</div>
+				) : null}
+				<div className='flex items-center gap-2'>
+					{stats && (
+						<span
+							className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+								trendUp
+									? "bg-emerald-500/20 text-emerald-300"
+									: trendDown
+									? "bg-red-500/20 text-red-300"
+									: "bg-foreground/10 text-foreground/70"
+							}`}>
+							{trendUp ? (
+								<FiTrendingUp />
+							) : trendDown ? (
+								<FiTrendingDown />
+							) : null}
+							{stats.changePct > 0 ? "+" : ""}
+							{stats.changePct}% · {timeRange.toUpperCase()}
+						</span>
+					)}
+					<span className='text-[11px] text-foreground/50'>
+						ECB reference
+					</span>
 				</div>
 			</div>
 
 			{/* Historical Trend Chart */}
-			<div className='mt-6'>
-				<div className='flex flex-col md:flex-row gap-3 items-center justify-between mb-4'>
-					<h2 className='text-lg font-semibold'>Historical Trend</h2>
-					<div className='flex gap-2'>
-						{(["7d", "30d", "90d"] as const).map((range) => (
+			<div className='mt-5'>
+				<div className='mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center'>
+					<div>
+						<h2 className='text-base font-bold'>Historical Trend</h2>
+						{stats && (
+							<p className='text-[11px] text-foreground/55'>
+								Low {stats.low.toFixed(4)} · High {stats.high.toFixed(4)}{" "}
+								{toCurrency}
+							</p>
+						)}
+					</div>
+					<div
+						className='flex w-fit items-center gap-1 rounded-full border border-foreground/15 bg-foreground/5 p-1'
+						role='group'
+						aria-label='Historical range'>
+						{RANGES.map((range) => (
 							<button
 								key={range}
+								type='button'
 								onClick={() => setTimeRange(range)}
 								aria-pressed={timeRange === range}
-								className={`px-3 py-1 rounded text-sm ${
+								className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
 									timeRange === range
 										? "bg-foreground text-background"
-										: "border border-foreground/30 border-foreground-30 hover:bg-foreground/10 hover:bg-foreground-10"
+										: "text-foreground/65 hover:bg-foreground/10"
 								}`}>
 								{range.toUpperCase()}
 							</button>
@@ -195,31 +325,63 @@ const CurrencySection = () => {
 				</div>
 
 				{historyLoading ? (
-					<div className='h-[250px] flex items-center justify-center border border-foreground/20 border-foreground-20 rounded'>
-						<p className='text-foreground/60 text-foreground-60 text-sm'>
-							Loading historical rates...
-						</p>
+					<div className='flex h-[250px] items-center justify-center rounded-2xl border border-foreground/10 p-4'>
+						<div className='h-full w-full animate-pulse rounded-xl bg-foreground/10' />
 					</div>
 				) : historyError ? (
-					<div className='h-[250px] flex items-center justify-center border border-foreground/20 border-foreground-20 rounded px-4'>
-						<p className='text-foreground/60 text-foreground-60 text-sm text-center'>
+					<div className='flex h-[250px] items-center justify-center rounded-2xl border border-dashed border-foreground/20 px-6'>
+						<p className='text-center text-sm text-foreground/60'>
 							{historyError}
 						</p>
 					</div>
 				) : historicalData.length > 0 ? (
 					<>
 						<ResponsiveContainer width='100%' height={250}>
-							<LineChart data={historicalData}>
-								<CartesianGrid strokeDasharray='3 3' opacity={0.3} />
+							<AreaChart
+								data={historicalData}
+								margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+								<defs>
+									<linearGradient
+										id='fiatAreaGradient'
+										x1='0'
+										y1='0'
+										x2='0'
+										y2='1'>
+										<stop
+											offset='0%'
+											stopColor={chartColor}
+											stopOpacity={0.35}
+										/>
+										<stop
+											offset='100%'
+											stopColor={chartColor}
+											stopOpacity={0}
+										/>
+									</linearGradient>
+								</defs>
+								<CartesianGrid
+									strokeDasharray='3 3'
+									opacity={0.15}
+									vertical={false}
+								/>
 								<XAxis
 									dataKey='date'
-									tick={{ fontSize: 12 }}
+									tick={{ fontSize: 11 }}
+									tickLine={false}
+									axisLine={false}
 									minTickGap={24}
 								/>
 								<YAxis
-									tick={{ fontSize: 12 }}
+									tick={{ fontSize: 11 }}
+									tickLine={false}
+									axisLine={false}
+									width={64}
 									domain={["auto", "auto"]}
-									tickFormatter={(value: number) => value.toFixed(3)}
+									tickFormatter={(value: number) => {
+										const abs = Math.abs(value);
+										const decimals = abs >= 100 ? 2 : abs >= 1 ? 3 : 4;
+										return value.toFixed(decimals);
+									}}
 								/>
 								<Tooltip
 									labelFormatter={(_label, payload) =>
@@ -230,29 +392,32 @@ const CurrencySection = () => {
 										`1 ${fromCurrency}`,
 									]}
 									contentStyle={{
-										backgroundColor: "rgba(0,0,0,0.8)",
-										border: "none",
-										borderRadius: "8px",
+										backgroundColor: "rgba(10,10,10,0.92)",
+										border: "1px solid rgba(255,255,255,0.1)",
+										borderRadius: "12px",
 										color: "#fff",
+										fontSize: "12px",
 									}}
 								/>
-								<Line
+								<Area
 									type='monotone'
 									dataKey='rate'
-									stroke='#3b82f6'
-									strokeWidth={2}
+									stroke={chartColor}
+									strokeWidth={2.5}
+									fill='url(#fiatAreaGradient)'
+									activeDot={{ r: 4, strokeWidth: 0 }}
 									dot={false}
 								/>
-							</LineChart>
+							</AreaChart>
 						</ResponsiveContainer>
-						<p className='mt-2 text-[11px] text-foreground/60 text-center'>
+						<p className='mt-2 text-center text-[11px] text-foreground/50'>
 							Source: European Central Bank daily reference rates via
 							Frankfurter (business days only).
 						</p>
 					</>
 				) : (
-					<div className='h-[250px] flex items-center justify-center border border-foreground/20 border-foreground-20 rounded'>
-						<p className='text-foreground/60 text-foreground-60 text-sm'>
+					<div className='flex h-[250px] items-center justify-center rounded-2xl border border-dashed border-foreground/20'>
+						<p className='text-sm text-foreground/60'>
 							No historical data for this pair.
 						</p>
 					</div>

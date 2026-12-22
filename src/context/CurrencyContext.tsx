@@ -36,6 +36,7 @@ interface CurrencyContextType {
 	getFlagUrl: (currencyCode: string) => string | null;
 	handleSwap: () => void;
 	handleFromAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+	setFromAmountValue: (rawValue: string) => void;
 	setFromCurrency: (value: string) => void;
 	setToCurrency: (value: string) => void;
 }
@@ -131,15 +132,18 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 	};
 
 	// === Handle amount change ===
-	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const rawValue = e.target.value;
+	const setFromAmountValue = (rawValue: string) => {
 		const cleanValue = parseFormattedInput(rawValue);
 		const isNumeric = /^\d*(\.\d*)?$/.test(cleanValue);
 
 		if (isNumeric || cleanValue === "") {
 			setFromAmount(cleanValue);
-			setDisplayAmount(formatNumberForDisplay(rawValue));
+			setDisplayAmount(formatNumberForDisplay(cleanValue));
 		}
+	};
+
+	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		setFromAmountValue(e.target.value);
 	};
 
 	return (
@@ -157,6 +161,7 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 				getFlagUrl,
 				handleSwap,
 				handleFromAmountChange,
+				setFromAmountValue,
 				setFromCurrency,
 				setToCurrency,
 			}}>
