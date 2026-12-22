@@ -1,79 +1,227 @@
-<div align="center"> <h1> 🛰️ OrbitDesk </h1> <p><strong>Your command center for global work.</strong></p> </div>
+# 🛰️ OrbitDesk
 
-## 🌟 Overview
+**Your command center for global work.**
 
-**OrbitDesk** is a specialized digital dashboard designed to bridge the gap in cross-border work management. Built for the modern global professional, it serves as a centralized hub for tracking international projects while providing essential financial tools—including real-time currency converters and exchange rate trackers—to manage global earnings seamlessly.
+[![CI](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml/badge.svg?branch=upgrade/p0-correctness)](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml)
 
-The project focuses on efficiency and accessibility, utilizing a Progressive Web App (PWA) architecture to ensure that your workspace is available anytime, anywhere, even offline.
+OrbitDesk is a cross-border work dashboard for people who live across time zones and currencies. It brings world clocks, timezone-aware task reminders with web push, a multi-currency finance tracker, live FX/crypto conversion, and a personal focus space into one offline-first Progressive Web App.
 
+## 📸 Snapshots
 
-## Snapshot 📸
-<img width="1920" height="1080" alt="Screenshot (20)" src="https://github.com/user-attachments/assets/b2600be2-8350-46ca-98b3-98a32be26f89" />
+![OrbitDesk Home dashboard — dark desktop](docs/screenshots/home.jpg)
 
+| World Clock + Meeting Planner | Finance Tracker + Monthly Insights |
+| --- | --- |
+| ![World Clock and Meeting Planner](docs/screenshots/world-clock.jpg) | ![Finance Tracker](docs/screenshots/finance.jpg) |
 
+| Currency & Exchange | Task Manager |
+| --- | --- |
+| ![Currency Exchange](docs/screenshots/currency.jpg) | ![Task Manager](docs/screenshots/tasks.jpg) |
+
+| Command Palette | Focus Mode |
+| --- | --- |
+| ![Command palette](docs/screenshots/command-palette.jpg) | ![Focus mode](docs/screenshots/focus.jpg) |
+
+![OrbitDesk landing page](docs/screenshots/landing.jpg)
+
+> All screenshots are desktop dark-mode captures (1440px, normal view) from the running app, signed in through the one-click **Try the live demo** flow and regenerated with `npm run screenshots`. **[Browse the full desktop screenshot gallery →](docs/screenshots/README.md)** for meeting planner close-up, task timezone picker, task details, notification preferences, sync status, loader and more.
+
+## ✨ Features
+
+- **Zero-friction live demo** — the landing and login screens have a **"Try the live demo"** button that opens a pre-seeded workspace (`demo@orbitdesk.app` / `OrbitDeskDemo!2026`) in one click; a slim banner reminds visitors it's a temporary showcase.
+
+- **World clocks that are actually correct** - IANA timezone engine built directly on `Intl.DateTimeFormat` (never locale-string round-trips). DST-aware, half-hour/45-minute zones, date-line crossings, GMT offsets (`GMT+0`, `GMT+5:30`), relative deltas ("3h behind you"), and honest 09:00-17:00 working-hours status. The city picker uses `Intl.supportedValuesOf("timeZone")` - no network dependency. Pin up to **two saved cities** to feature them on the Home widget: pinned and current-city cards share the inverted white treatment, pinned cards carry a pin badge, the limit is enforced in the UI and by a Postgres trigger, and pin changes sync through Supabase + the offline city outbox (existing accounts were backfilled with their first two saved cities).
+- **Meeting planner** - on the World Clock page, a DST-aware planner computes shared 09:00-17:00 working hours across every city you track (15-minute resolution) and shows them on your own clock. When everyone fits, shared windows are shown as green pills; when a far-away city doesn't fit, it ranks the best compromise windows (e.g. 3 of 4 cities, 15:00-17:00) and shows each excluded city's local time. A coverage strip darkens as more cities are available, clicking a compromise window highlights it across all timeline bars, and a collapsible pairwise list shows how every pair overlaps (longest first).
+- **Global task manager with push reminders & calendar export** - Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`). The task form has a searchable timezone picker and live preview; cards and details show the deadline in your local time with the original zone reference (e.g. `8:00 PM your time · Set for 2:00 PM EST`). Changing a task's timezone while editing converts the date/time to keep the same instant, while `Today`/`Upcoming`/`Overdue` filters follow your local calendar day. Single tasks (from details) and all dated tasks (from Task Manager) export as RFC 5545 `.ics` files with UTC events and optional reminders. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
+- **Focus mode ("your own world")** - a full-screen `/focus` workspace with no sidebar: choose **15 / 25 / 50 min** presets or a custom 1-180 minute duration (remembered across visits), run a countdown in fixed-slot `ClockTime` digits, and control your music (play/pause/next + current track) right there. `Escape` or "Back to dashboard" returns; no data is stored from focus sessions.
+- **Command palette** - press `Ctrl/⌘+K` (or click **Search** in the dashboard header) to jump between pages, find tasks by title/description/client/project and open their details, start Focus mode, or toggle the theme. Full keyboard navigation (`↑` `↓` `Enter` `Esc`), grouped results, and combobox/listbox accessibility; closing the palette with `Esc` does not also unpin the sidebar.
+- **Multi-currency finance tracker** - Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled. A **Monthly insights** card summarises net cash flow, savings rate, top spending category and largest expense for the selected month, matching the summary totals and respecting the balance-hide toggle.
+- **Portable data export** - "Export my data (.zip)" in the command palette bundles `profile.json`, `preferences.json`, `tasks.json`, `transactions.json`, `cities.json` and `tasks.ics` into a valid ZIP using a dependency-free TypeScript archive writer.
+- **Offline outbox + sync-status chip** - Tasks, finance transactions and cities each use an ordered, user-scoped IndexedDB outbox (auto-increment keys; later operations for an entity wait when an earlier one fails). A header chip aggregates them into one sync status: `Synced`, `N pending` or `Syncing…` with a portaled popover showing per-area counts, oldest change and a manual **Sync now** action; the existing Offline/Back Online pill stays the single connectivity indicator. Queue changes broadcast an event so the chip updates immediately, and offline work flushes automatically when connectivity returns. Online/offline ordering is normalized per area (cities by `created_at`, tasks by due deadline descending, transactions chronologically) so cards never reshuffle when the connection drops.
+- **Notification preferences** - a command palette action opens a modal showing browser push status, a push enable/disable switch (single explicit permission flow; turning it off unsubscribes this browser and removes its subscription) and reminder lead-time presets (At due time, 5, 15, 30 min, 1 hour). Preferences persist in `notification_preferences` (owner-only RLS), cache for offline viewing, and the push scheduler honours `push_enabled` + `lead_minutes`.
+- **Fiat & crypto converter** — Live fiat conversion (exchangerate-api), real ECB historical daily rates via Frankfurter, and CoinGecko crypto prices/history with caching and retry/backoff.
+- **Offline-first PWA** — Installable, service-worker precache, offline fallback, IndexedDB caches per domain, ordered sync outboxes with automatic retry, and error-boundary protection.
+- **Security** — Supabase Auth (email + Google/GitHub OAuth), row-level security on every table with owner-only policies, `SECURITY DEFINER` RPCs with least-privilege grants, shared-secret-guarded Edge Function, and secrets in Vault (never in the repo).
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (React 19 + Vite PWA)"]
+    UI[React screens & contexts]
+    IDB[(IndexedDB caches + ordered outboxes)]
+    SW[Service Worker<br/>precache · runtime audio cache · push handler]
+    UI <--> IDB
+    UI <--> SW
+  end
+
+  subgraph Supabase["Supabase"]
+    AUTH[Auth]
+    DB[(Postgres + RLS<br/>cities · tasks · transactions · push_subscriptions)]
+    RPC[RPCs<br/>register_push_subscription<br/>get_tasks_needing_notification<br/>dispatch_push_notifications]
+    CRON[pg_cron */2 min]
+    VAULT[Vault: cron_secret]
+    FN[Edge Function<br/>send-push-notifications]
+    DB --- RPC
+    CRON --> RPC
+    VAULT --> RPC
+    RPC --> FN
+    AUTH --- DB
+  end
+
+  UI <--> AUTH
+  UI <--> DB
+  UI <--> RPC
+  FN --> PUSH[Web Push services]
+  PUSH --> SW
+
+  UI --> FX[exchangerate-api / Frankfurter / CoinGecko]
+```
 
 ## 🛠 Tech Stack
-- [React](https://react.dev) – Core UI library for building a dynamic, component-based dashboard.
-- [Vite](https://vitejs.dev/) - Next-generation frontend tooling for an ultra-fast development experience.
-- [Supabase](https://supabase.com/) - Open-source Firebase alternative for authentication and real-time database management.
-- [Tailwind CSS](https://tailwindcss.com/) – Utility-first CSS framework for styling and responsive design  
-- [GSAP](https://gsap.com/) – Implementation of subtle, purposeful animations to enhance UX without distracting from productivity.  
-- [Vite-PWA](https://vite-pwa-org.netlify.app/) – Transforming the web app into a high-performance Progressive Web App with offline capabilities.
-- [Vercel](https://vercel.com/) – Hosting and deployment platform for seamless CI/CD  
 
-## 🚀 Key Features
-- **Cross-Border Tracking**: Manage workflows across different time zones and regions.
-- **Financial Suite**: Integrated currency conversion and live exchange rate tracking.
-- **PWA Ready**: Installable on desktop and mobile for a native-app feel.
-- **Real-time Sync**: Powered by Supabase to keep your data updated across all devices.
+- **React 19 + TypeScript + Vite 7**
+- **Tailwind CSS v4** (self-hosted Satoshi font, dark/light themes)
+- **Supabase** — Auth, Postgres + RLS, RPC, Edge Functions (Deno), `pg_cron`, `pg_net`, Vault
+- **IndexedDB (`idb`)** — offline caches and ordered sync outboxes
+- **Zod** — form validation
+- **Recharts** — finance & crypto charts
+- **vite-plugin-pwa + Workbox** — service worker, precache, runtime caching, push notifications
+- **Vitest** — 112 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox summaries, ordering, currency and clock rendering
+- **GitHub Actions** — lint, typecheck, unit tests, production build
 
+## 🧠 Engineering notes
 
-## How to run locally 💻
+- **Timezone engine (`src/utils/timezone.ts`)** — Pure functions over `Intl.DateTimeFormat`: `getZoneInfo`, `getZoneOffsetMinutes`, `getRelativeLabel`, `getCityLabel`, `getTimeZoneList`, `zonedWallTimeToUtc`. The world clock uses a single tick (paused when the tab is hidden) and derives every zone's view model with `useMemo`. Clock digits render through `ClockTime`: each digit sits in a fixed `1ch` cell using Satoshi's proportional glyphs, so ticking never shifts layout and the "1" doesn't fall back to a monospace-looking tabular alternate.
+- **Deadlines & reminders** - `due_at timestamptz` + `due_timezone text` are authoritative; legacy `date`/`time` text columns stay in sync for display. `get_tasks_needing_notification()` runs against `due_at`, honours each user's `notification_preferences` (`push_enabled`, `lead_minutes`), is executable only by `service_role`, and marks `notification_sent` only when at least one push actually succeeds.
+- **Offline sync** - Tasks, transactions and cities each keep an IndexedDB cache plus an ordered, user-scoped outbox (auto-increment keys / per-entity blocking). Entries are processed in insertion order and broadcast outbox-changed events; the unified sync-status chip in the dashboard header shows aggregated pending counts and offers a manual Sync now. Failed online writes fall back to the outbox with a toast instead of being swallowed.
+- **Multi-currency ledger** — Transactions store `amount` + ISO `currency`; the display currency is a reporting lens. Conversion divides by the rate from the display-currency base table (cached 10 minutes and in `localStorage` for offline use). Legacy rows (NULL currency) are treated as display currency; the migration set existing data to NGN.
+- **Push pipeline** — `pg_cron` runs every 2 minutes → `dispatch_push_notifications()` reads `cron_secret` from Vault and POSTs via `pg_net` with `x-cron-secret` + public anon JWT → Edge Function (v14) verifies the secret, groups subscriptions per task, delivers via `web-push`, cleans up 404/410 endpoints, and marks delivered tasks as sent. Until `cron_secret` exists in Vault the dispatcher is a safe no-op.
+- **Database security** — Owner-only RLS policies using `(select auth.uid())` on `cities`, `tasks`, `transactions`; `push_subscriptions` is readable only by its owner and reassigned on shared browsers through `register_push_subscription()` (never direct table upserts). Duplicate indexes removed, FK indexes added, `search_path` pinned on functions, `anon` execute revoked from SECURITY DEFINER RPCs.
 
-Follow these steps to run OrbitDesk on your local machine.
+## 🚀 Getting started
 
-### Clone this repository
+### Prerequisites
+
+- Node.js 20+ and npm
+- A Supabase project (hosted or local CLI)
+- Web Push VAPID keys (for notifications)
+
+### 1. Clone & install
 
 ```bash
 git clone https://github.com/Pappyjay23/OrbitDesk.git
-```
-
-### Navigate to the directory
-
-```bash
 cd OrbitDesk
-```
-
-### Install Dependencies
-
-```bash
 npm install
 ```
 
-### Environment Setup
-Create a ```.env``` file in the root directory and add your Supabase credentials:
+### 2. Environment
+
+Copy `.env.example` to `.env` and fill in:
 
 ```bash
-VITE_SUPABASE_URL=your_url_here
-VITE_SUPABASE_ANON_KEY=your_key_here
+VITE_SUPABASE_URL=your_supabase_project_url
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+VITE_VAPID_PUBLIC_KEY=your_web_push_vapid_public_key
 ```
 
-### Run
+### 3. Database
 
-Run the development server to view the app.
+The schema is versioned in [`supabase/migrations/`](supabase/migrations) (applied in filename order):
+
+| Migration | Purpose |
+|---|---|
+| `20261221000000_baseline_schema.sql` | Squashed baseline: tables, constraints, RLS flags and the `updated_at` trigger (idempotent; bootstraps fresh databases) |
+| `20261221164130_tasks_due_at_timezone.sql` | Canonical `due_at` + `due_timezone` deadline columns, backfill, partial reminder index |
+| `20261221164131_transactions_currency.sql` | Per-transaction `currency` column + ISO code check |
+| `20261221165049_backfill_legacy_transaction_currency.sql` | Backfill legacy transactions to `NGN` |
+| `20261221192427_harden_rls_push_and_reminder_rpc.sql` | Owner-only RLS, `register_push_subscription` RPC, rebuilt reminder RPC, index/search_path cleanup |
+| `20261221192504_lockdown_push_rpc_grants.sql` | Revoke anon/public execute from SECURITY DEFINER RPCs |
+| `20261221192913_push_notification_scheduler.sql` | `pg_cron` job + Vault-backed `dispatch_push_notifications()` |
+| `20261222133000_pin_cities.sql` | `cities.pinned`, backfill first two cities, max-2 trigger |
+| `20261222160000_notification_preferences.sql` | Per-user push toggle + lead time, `get_tasks_needing_notification()` honours them |
+
+Apply them with the Supabase CLI (`npx supabase link --project-ref <ref>` then `npx supabase db push`) or paste each file into the Dashboard SQL editor in order. The baseline migration builds the full schema from zero, so a fresh local stack can be created with `npx supabase start && npx supabase db reset`.
+
+**Demo data (optional):** run [`supabase/seed.sql`](supabase/seed.sql) to create a demo account with sample cities, multi-currency transactions and timezone-aware tasks:
+
+```
+Email:    demo@orbitdesk.app
+Password: OrbitDeskDemo!2026
+```
+
+### 4. Edge Function & scheduler
 
 ```bash
-npm run dev
+npx supabase functions deploy send-push-notifications --project-ref <ref>
 ```
 
-Now, you can navigate to http://localhost:5173/ to view the app.
+Function secrets (Dashboard → Edge Functions → Secrets):
 
-### Build
+| Secret | Purpose |
+|---|---|
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push signing keys (public one also goes in `.env`) |
+| `VAPID_SUBJECT` | Contact string, e.g. `mailto:you@example.com` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Injected automatically by Supabase |
+| `CRON_SECRET` | Shared secret required in `x-cron-secret` for function calls |
+
+Arm the 2-minute scheduler by storing the same secret in Vault (SQL editor):
+
+```sql
+select vault.create_secret('<CRON_SECRET value>', 'cron_secret',
+  'Shared secret for the push notification scheduler');
+```
+
+The Edge Function is deployed with `verify_jwt = true`; the scheduler passes the public anon JWT plus the Vault secret.
+
+### 5. Run
 
 ```bash
-npm run build
+npm run dev       # http://localhost:5173
+npm run build     # typecheck + production build
+npm run preview   # serve the production build
 ```
 
-## Credits ✍
+## 🧪 Scripts & testing
 
-Implementation by [Peace Jinadu-Paul](https://github.com/Pappyjay23)
+| Script | What it does |
+|---|---|
+| `npm run dev` | Vite dev server |
+| `npm run build` | `tsc -b` + production bundle |
+| `npm run lint` | ESLint (0 errors, 0 warnings) |
+| `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
+| `npm test` | Vitest unit suite (112 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox, ordering, currency, ClockTime) |
+| `npm run test:watch` | Vitest watch mode |
+| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (13 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, offline ordering, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
+| `npm run preview` | Preview built app |
+| `npm run screenshots` | Build, start preview on port 4174, sign into the seeded demo and regenerate the full desktop dark-mode gallery in `docs/screenshots/` (restores temporary state; uses Chrome via Playwright) |
+
+CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
+
+## 📁 Project structure
+
+```
+src/
+  api/            axios clients + endpoint wrappers (FX, crypto, history)
+  components/     UI, modals, Dashboard widgets, ErrorBoundary, ui primitives
+  context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
+  screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
+  utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, cityOrder.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, notificationPreferences.ts, outbox.ts, outboxEvents.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
+  scripts/        capture-screenshots.mjs (regenerates docs/screenshots/)
+  docs/           screenshots/ (full gallery + gallery README)
+supabase/
+  functions/send-push-notifications/   Edge Function (v14)
+  migrations/                          versioned SQL migrations
+tests/unit/                            Vitest suites
+```
+
+## 🗺 Roadmap / known limitations
+
+- Generated Supabase TypeScript types replacing hand-written row casts
+- Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
+- Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state
+- Generated Supabase types replacing hand-written row casts
+
+## ✍ Credits
+
+Implementation by [@Pappyjay23](https://github.com/Pappyjay23).

@@ -13,6 +13,7 @@ import {
 	generateSmartYearOptions,
 	sortTransactions,
 } from "@/utils";
+import { formatRateTimestamp } from "@/utils/currency";
 import { UseTheme } from "@/context/ThemeContext";
 
 interface FinanceDetailsCardProps {
@@ -38,6 +39,9 @@ const FinanceDetailsCard = ({
 		showBalance,
 		setShowFinanceModal,
 		transactions,
+		convertAmount,
+		convertTotal,
+		fxRatesUpdatedAt,
 	} = UseFinance();
 
 	const selectedMonth =
@@ -88,16 +92,20 @@ const FinanceDetailsCard = ({
 	const groupTransactionsByCategory = (transactions: TransactionType[]) => {
 		const grouped: { [category: string]: number } = {};
 		transactions.forEach((t) => {
-			grouped[t.category] = (grouped[t.category] || 0) + t.amount;
+			const converted = convertAmount(t.amount, t.currency);
+			if (converted === null) return;
+			grouped[t.category] = (grouped[t.category] || 0) + converted;
 		});
 		return Object.entries(grouped).map(([label, value]) => ({ label, value }));
 	};
 
-	const totalIncome =
-		incomeTransactions.reduce((sum, t) => sum + t.amount, 0) || 0;
-
-	const totalExpense =
-		expenseTransactions.reduce((sum, t) => sum + t.amount, 0) || 0;
+	const { total: totalIncome, missingCurrencies: incomeMissing } =
+		convertTotal(incomeTransactions);
+	const { total: totalExpense, missingCurrencies: expenseMissing } =
+		convertTotal(expenseTransactions);
+	const missingCurrencies = Array.from(
+		new Set([...incomeMissing, ...expenseMissing])
+	);
 
 	const totalBalance = category === "income" ? totalIncome : totalExpense;
 
@@ -142,6 +150,17 @@ const FinanceDetailsCard = ({
 					</button>
 				)}
 			</div>
+			{fxRatesUpdatedAt && (
+				<p className='text-[10px] text-foreground/60 -mt-2 mb-2'>
+					Exchange rates as of {formatRateTimestamp(fxRatesUpdatedAt)}
+				</p>
+			)}
+			{missingCurrencies.length > 0 && (
+				<p className='text-[11px] text-foreground/70 -mt-1 mb-1'>
+					Excludes transactions in {missingCurrencies.join(", ")} — no exchange
+					rate available yet.
+				</p>
+			)}
 			{isStandalone && (
 				<div className='w-full md:w-[70%] mx-auto mb-5'>
 					<PieChartBreakdown

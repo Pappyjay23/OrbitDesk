@@ -4,35 +4,35 @@
 /* ===== FONT DEFINITIONS ===== */
 @font-face {
 	font-family: "Satoshi";
-	src: url("/fonts/Satoshi/Satoshi-Light.otf") format("opentype");
+	src: url("/fonts/Satoshi/Satoshi-Light.woff2") format("woff2");
 	font-weight: 300;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: "Satoshi";
-	src: url("/fonts/Satoshi/Satoshi-Regular.otf") format("opentype");
+	src: url("/fonts/Satoshi/Satoshi-Regular.woff2") format("woff2");
 	font-weight: 400;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: "Satoshi";
-	src: url("/fonts/Satoshi/Satoshi-Medium.otf") format("opentype");
+	src: url("/fonts/Satoshi/Satoshi-Medium.woff2") format("woff2");
 	font-weight: 500;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: "Satoshi";
-	src: url("/fonts/Satoshi/Satoshi-Bold.otf") format("opentype");
+	src: url("/fonts/Satoshi/Satoshi-Bold.woff2") format("woff2");
 	font-weight: 700;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
 	font-family: "Satoshi";
-	src: url("/fonts/Satoshi/Satoshi-Black.otf") format("opentype");
+	src: url("/fonts/Satoshi/Satoshi-Black.woff2") format("woff2");
 	font-weight: 900;
 	font-style: normal;
 	font-display: swap;
@@ -76,13 +76,66 @@ body {
 	font-family: var(--font-satoshi);
 }
 
+/* ===== WORLD CLOCK HEADER =====
+   ClockTime renders digits in fixed 1ch slots, so the header is wider than
+   proportional text. Size it from its own container width so clock + AM/PM
+   always fit, with a proportional vw fallback for older browsers. */
+.clock-container {
+	container-type: inline-size;
+	width: 100%;
+}
+.clock-display {
+	font-size: 13vw;
+}
+.clock-ampm {
+	font-size: 0.75rem;
+}
+@media (min-width: 768px) {
+	.clock-display {
+		font-size: 13.6vw;
+	}
+	.clock-ampm {
+		font-size: 1.5rem;
+	}
+}
+@media (min-width: 1280px) {
+	.clock-ampm {
+		font-size: 3rem;
+	}
+}
+@supports (font-size: 1cqw) {
+	.clock-display {
+		font-size: 16cqw;
+	}
+	.clock-ampm {
+		font-size: clamp(0.75rem, 2.6cqw, 3rem);
+	}
+	@media (min-width: 768px) {
+		.clock-display {
+			font-size: 17cqw;
+		}
+	}
+}
+
 .rotate-smooth {
 	transition: transform 0.3s ease-out;
 }
 
 ::-webkit-scrollbar {
 	width: 5px;
-	height: 8px;
+	height: 5px;
+}
+
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+/* Firefox (browsers without ::-webkit-scrollbar) — thin on both axes too */
+@supports not selector(::-webkit-scrollbar) {
+	html {
+		scrollbar-width: thin;
+		scrollbar-color: rgb(var(--foreground)) rgba(255, 255, 255, 0.05);
+	}
 }
 
 ::-webkit-scrollbar-track {

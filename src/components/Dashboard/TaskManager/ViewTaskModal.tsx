@@ -1,8 +1,16 @@
 import { UseTaskManager } from "@/context/TaskManagerContext";
 import { UseTheme } from "@/context/ThemeContext";
+import {
+	buildIcsFilename,
+	buildTaskCalendar,
+	downloadIcs,
+} from "@/utils/ics";
+import { formatTaskDeadlineForViewer } from "@/utils/tasks";
 import { useEffect, useState } from "react";
+import { FiCalendar } from "react-icons/fi";
 import { IoClose } from "react-icons/io5";
 import { MdDeleteOutline, MdOutlineEdit } from "react-icons/md";
+import { toast } from "sonner";
 
 const ViewTaskModal = ({
 	isOpen,
@@ -59,6 +67,17 @@ const ViewTaskModal = ({
 			textColor: isDark ? "text-purple-300" : "text-purple-500",
 			labelBg: "bg-purple-500",
 		},
+	};
+
+	const viewerDeadline = selectedTask
+		? formatTaskDeadlineForViewer(selectedTask)
+		: null;
+	const calendarIcs = selectedTask ? buildTaskCalendar(selectedTask) : null;
+
+	const handleAddToCalendar = () => {
+		if (!selectedTask || !calendarIcs) return;
+		downloadIcs(buildIcsFilename(selectedTask.title), calendarIcs);
+		toast.success("Calendar event downloaded");
 	};
 
 	if (!visible) return null;
@@ -175,13 +194,34 @@ const ViewTaskModal = ({
 									</div>
 								</>
 							)}
-							<div className='flex items-center border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
+							<div className='flex items-start border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
 								<p className='flex-[1]'>Due Date:</p>
-								<p className='flex-[3]'>{selectedTask?.date}</p>
+								<p className='flex-[3]'>
+									{viewerDeadline?.date || selectedTask?.date}
+								</p>
 							</div>
-							<div className='flex items-center border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
+							<div className='flex items-start border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
 								<p className='flex-[1]'>Due Time:</p>
-								<p className='flex-[3]'>{selectedTask?.time}</p>
+								<div className='flex-[3] min-w-0'>
+									<p>
+										{viewerDeadline?.time || selectedTask?.time}
+										{viewerDeadline?.hasDeadline && (
+											<span className='text-xs opacity-60'>
+												{" "}
+												(your time ·{" "}
+												{viewerDeadline.viewerTimeZone.replaceAll("_", " ")})
+											</span>
+										)}
+									</p>
+									{viewerDeadline?.shifted && (
+										<p className='mt-1 text-xs opacity-60'>
+											Set in {viewerDeadline.originalTimeZone} (
+											{viewerDeadline.originalZoneAbbreviation}):{" "}
+											{viewerDeadline.originalDate},{" "}
+											{viewerDeadline.originalTime}
+										</p>
+									)}
+								</div>
 							</div>
 							<div className='flex items-center border-b border-foreground/30 border-foreground-30 pb-3 gap-4'>
 								<p className='flex-[1]'>Reminder:</p>
@@ -196,6 +236,15 @@ const ViewTaskModal = ({
 									</span>
 								</p>
 							</div>
+							{calendarIcs && (
+								<button
+									type='button'
+									onClick={handleAddToCalendar}
+									className='mt-1 inline-flex w-fit items-center gap-2 rounded-full border border-foreground/30 px-4 py-2 text-xs font-semibold cursor-pointer transition-colors hover:bg-foreground/10 active:scale-95'>
+									<FiCalendar size={14} />
+									Add to calendar (.ics)
+								</button>
+							)}
 						</div>
 					</div>
 				</div>

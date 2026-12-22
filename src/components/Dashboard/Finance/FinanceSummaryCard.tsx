@@ -5,6 +5,7 @@ import { UseFinance } from "@/context/FinanceContext";
 import { UseTheme } from "@/context/ThemeContext";
 import { formatReadableBalance, generateSmartYearOptions } from "@/utils";
 import { currencySymbols } from "@/utils/constants";
+import { formatRateTimestamp } from "@/utils/currency";
 import { IoEyeOffOutline, IoEyeOutline } from "react-icons/io5";
 import { MdOutlineArrowForward, MdOutlineArrowOutward } from "react-icons/md";
 import { Link } from "react-router-dom";
@@ -29,27 +30,31 @@ const FinanceSummaryCard = ({
 		selectedDropdownOption,
 		setSelectedDropdownOption,
 		transactions,
+		convertTotal,
+		fxRatesUpdatedAt,
+		ratesLoading,
 	} = UseFinance();
 
-	const totalIncome =
-		transactions
-			.filter(
-				(t) =>
-					t.transactionType === "income" &&
-					t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
-					t.date.split(" ")[2] === selectedDropdownOption.summaryYear
-			)
-			.reduce((sum, t) => sum + t.amount, 0) || 0;
+	const incomeTransactions = transactions.filter(
+		(t) =>
+			t.transactionType === "income" &&
+			t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
+			t.date.split(" ")[2] === selectedDropdownOption.summaryYear
+	);
+	const expenseTransactions = transactions.filter(
+		(t) =>
+			t.transactionType === "expense" &&
+			t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
+			t.date.split(" ")[2] === selectedDropdownOption.summaryYear
+	);
 
-	const totalExpense =
-		transactions
-			.filter(
-				(t) =>
-					t.transactionType === "expense" &&
-					t.date.split(" ")[1] === selectedDropdownOption.summaryMonth &&
-					t.date.split(" ")[2] === selectedDropdownOption.summaryYear
-			)
-			.reduce((sum, t) => sum + t.amount, 0) || 0;
+	const { total: totalIncome, missingCurrencies: incomeMissing } =
+		convertTotal(incomeTransactions);
+	const { total: totalExpense, missingCurrencies: expenseMissing } =
+		convertTotal(expenseTransactions);
+	const missingCurrencies = Array.from(
+		new Set([...incomeMissing, ...expenseMissing])
+	);
 
 	const total = totalIncome - totalExpense;
 
@@ -104,12 +109,27 @@ const FinanceSummaryCard = ({
 					{currencySymbols[globalFinanceCurrency]}
 					{showBalance ? formatReadableBalance(total) : "********"}
 				</p>
-				<span
+				<button
+					type='button'
+					aria-label={showBalance ? "Hide balances" : "Show balances"}
 					className='text-xl cursor-pointer'
 					onClick={() => setShowBalance((prev) => !prev)}>
 					{showBalance ? <IoEyeOutline /> : <IoEyeOffOutline />}
-				</span>
+				</button>
 			</div>
+			{missingCurrencies.length > 0 && (
+				<p className='mt-2 text-[11px] text-foreground/70'>
+					Excludes transactions in {missingCurrencies.join(", ")} — no
+					exchange rate available yet.
+				</p>
+			)}
+			{(fxRatesUpdatedAt || ratesLoading) && (
+				<p className='mt-1 text-[10px] text-foreground/60'>
+					{ratesLoading
+						? "Updating exchange rates…"
+						: `Exchange rates as of ${formatRateTimestamp(fxRatesUpdatedAt)}`}
+				</p>
+			)}
 			<div className='h-[1px] rounded-full w-full bg-foreground mb-3 mt-2'></div>
 			<div className='flex items-center justify-between gap-3'>
 				<div className=''>

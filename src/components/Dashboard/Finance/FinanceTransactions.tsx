@@ -19,6 +19,7 @@ import { UseFinance, type TransactionType } from "@/context/FinanceContext";
 import { Link } from "react-router-dom";
 import DeleteTransactionModal from "./DeleteTransactionModal";
 import { formatReadableBalance } from "@/utils";
+import { formatMoney } from "@/utils/currency";
 
 interface FinanceTransactionsProps {
 	transactionType: "income" | "expense";
@@ -61,7 +62,29 @@ const FinanceTransactions = ({
 		setTransactionToUpdate,
 		setIsUpdateTransaction,
 		handleDeleteTransaction,
+		convertAmount,
 	} = UseFinance();
+
+	const getDisplayAmount = (transaction: TransactionType) => {
+		const displayCurrency = globalFinanceCurrency.toUpperCase();
+		const originalCurrency = (
+			transaction.currency || globalFinanceCurrency
+		).toUpperCase();
+		const converted = convertAmount(transaction.amount, transaction.currency);
+
+		if (converted !== null) {
+			return {
+				amount: converted,
+				currency: displayCurrency,
+				original:
+					originalCurrency !== displayCurrency
+						? { amount: transaction.amount, currency: originalCurrency }
+						: null,
+			};
+		}
+		// No rate available: show the original amount in its own currency
+		return { amount: transaction.amount, currency: originalCurrency, original: null };
+	};
 	const [showTransactionModal, setShowTransactionModal] = useState(false);
 	const [showDeleteTransactionModal, setShowDeleteTransactionModal] =
 		useState(false);
@@ -101,7 +124,9 @@ const FinanceTransactions = ({
 				)}
 			</div>
 			<div className='mt-2 text-sm flex flex-col gap-3 max-h-[300px] overflow-y-auto'>
-				{mappedTransactions.map((transaction, idx) => (
+				{mappedTransactions.map((transaction, idx) => {
+					const display = getDisplayAmount(transaction);
+					return (
 					<div
 						key={idx}
 						onClick={() => {
@@ -157,19 +182,31 @@ const FinanceTransactions = ({
 									</span>
 								</div>
 							)}
-							<span
-								className={`${
-									transactionType === "income"
-										? "text-success"
-										: "text-destructive"
-								} text-center text-xs lg:text-sm`}>
-								{transactionType === "income" ? "+" : "-"}
-								{currencySymbols[globalFinanceCurrency]}
-								{formatReadableBalance(transaction.amount, true)}
-							</span>
+							<div className='flex flex-col items-end gap-0.5 text-center'>
+								<span
+									className={`${
+										transactionType === "income"
+											? "text-success"
+											: "text-destructive"
+									} text-xs lg:text-sm`}>
+									{transactionType === "income" ? "+" : "-"}
+									{currencySymbols[display.currency] ?? `${display.currency} `}
+									{formatReadableBalance(display.amount, true)}
+								</span>
+								{display.original && (
+									<span className='text-[10px] text-foreground/60 whitespace-nowrap'>
+										{transactionType === "income" ? "+" : "-"}
+										{formatMoney(
+											display.original.amount,
+											display.original.currency
+										)}
+									</span>
+								)}
+							</div>
 						</div>
 					</div>
-				))}
+					);
+				})}
 				{mappedTransactions.length === 0 && (
 					<div
 						onClick={() => setShowFinanceModal(true)}

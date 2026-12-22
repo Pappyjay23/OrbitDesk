@@ -62,6 +62,7 @@ interface CryptoContextType {
 	percentageChange: number;
 	handleSwap: () => void;
 	handleFromAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+	setFromAmountValue: (rawValue: string) => void;
 	setFromCrypto: (value: string) => void;
 	setToCurrency: (value: string) => void;
 	setTimeRange: (value: "24h" | "7d" | "30d") => void;
@@ -145,7 +146,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 				}
 			} catch (err) {
 				console.error("Crypto fetch error:", err);
-				toast.error("Failed to fetch crypto list");
 
 				const fallbackCryptos: CryptoCurrency[] = [
 					{
@@ -217,9 +217,6 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 				}
 			} catch (err) {
 				setError("Failed to fetch crypto exchange rate");
-				toast.error(
-					"Failed to fetch crypto exchange rates. Come back online to get updated rates."
-				);
 				setPrice(null);
 				console.error(err);
 			} finally {
@@ -246,15 +243,18 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 	};
 
 	// === Handle amount change ===
-	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const rawValue = e.target.value;
+	const setFromAmountValue = (rawValue: string) => {
 		const cleanValue = parseFormattedInput(rawValue);
 		const isNumeric = /^\d*(\.\d*)?$/.test(cleanValue);
 
 		if (isNumeric || cleanValue === "") {
 			setFromAmount(cleanValue);
-			setDisplayAmount(formatNumberForDisplay(rawValue));
+			setDisplayAmount(formatNumberForDisplay(cleanValue));
 		}
+	};
+
+	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		setFromAmountValue(e.target.value);
 	};
 
 	// === Fetch historical data ===
@@ -319,6 +319,7 @@ export const CryptoProvider = ({ children }: { children: ReactNode }) => {
 				percentageChange,
 				handleSwap,
 				handleFromAmountChange,
+				setFromAmountValue,
 				setFromCrypto,
 				setToCurrency,
 				setTimeRange,

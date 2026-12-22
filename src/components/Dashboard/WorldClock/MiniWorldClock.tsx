@@ -1,21 +1,19 @@
+import ClockTime from "@/components/ui/ClockTime";
 import Skeleton from "@/components/ui/Skeleton";
 import { UseWorldClock } from "@/context/WorldClockContext";
-import { FiSun } from "react-icons/fi";
+import { getPinnedCities } from "@/utils/cityPins";
+import { FaThumbtack } from "react-icons/fa";
+import { FiBriefcase, FiCoffee, FiMapPin } from "react-icons/fi";
 import { IoIosArrowRoundForward } from "react-icons/io";
-import { MdOutlineModeNight } from "react-icons/md";
 import { Link } from "react-router-dom";
 
 const MiniWorldClock = () => {
 	const { currentRegion, timeZones } = UseWorldClock();
+	const pinnedCities = getPinnedCities(timeZones);
 
 	return (
-		<div
-			className={`flex gap-5 flex-wrap ${
-				timeZones.length > 1
-					? "flex-row items-center"
-					: "flex-row lg:flex-row lg:items-center"
-			}`}>
-			<div>
+		<div className='flex flex-col gap-4 md:flex-row md:flex-wrap md:items-stretch md:gap-5'>
+			<div className='flex flex-col justify-center'>
 				<div>
 					<div className='flex items-center gap-2'>
 						<p className='font-bold text-xs'>Current City:</p>
@@ -24,62 +22,95 @@ const MiniWorldClock = () => {
 					<h1 className='font-bold text-base md:text-[1.2rem]'>
 						{currentRegion?.date ?? ""}
 					</h1>
+					{currentRegion && (
+						<p className='text-xs text-foreground/70'>
+							{currentRegion.offsetLabel} · Your current time
+						</p>
+					)}
 				</div>
-				<div className='flex items-center gap-2'>
+				<div className='flex items-center gap-2 whitespace-nowrap'>
+					{/* Fixed-slot digits: proportional Satoshi glyphs, zero layout shift */}
 					<h1 className='font-black text-[3.2rem] md:text-[4rem] leading-none'>
-						{currentRegion?.time ?? ""}
+						<ClockTime value={currentRegion?.time ?? ""} />
 					</h1>
-					<span className='text-base md:text-[1.5rem] font-black'>
+					<span className='inline-block min-w-[1.5em] text-base md:text-[1.5rem] font-black'>
 						{currentRegion?.ampm ?? ""}
 					</span>
 				</div>
 			</div>
-			{timeZones.slice(1, 3).map((zone, index) => (
+			{pinnedCities.map((zone) => (
 				<div
-					key={index}
-					className={`p-4 pt-6 border border-foreground/20 border-foreground-20 rounded-lg flex flex-col gap-5 cursor-default relative w-full md:w-fit ${
-						zone.active
+					key={zone.timezone}
+					data-city-card={zone.timezone}
+					data-pinned={zone.pinned ? "true" : "false"}
+					className={`p-4 pt-6 border border-foreground/20 border-foreground-20 rounded-lg flex flex-col justify-between gap-4 cursor-default relative w-full md:w-fit md:min-w-[15rem] md:shrink-0 ${
+						zone.pinned
 							? "bg-foreground text-background font-bold"
 							: "font-medium"
 					}`}>
-					<div className='flex justify-between items-center gap-5 text-xs md:text-sm'>
-						<h3 className='break-all'>{zone.city}</h3>
-						<p>{zone.timezone}</p>
+					<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
+						<h3 className='flex min-w-0 items-center gap-1.5'>
+							<FaThumbtack className='shrink-0 text-[11px]' aria-hidden='true' />
+							<span className='break-words'>{zone.city}</span>
+						</h3>
+						<p className='text-xs opacity-70'>{zone.offsetLabel}</p>
 					</div>
 					{zone.time ? (
 						<>
-							<div className='flex justify-center items-end gap-1 font-bold'>
-								<h3 className='text-[2.5rem] md:text-[3rem] leading-none'>
-									{zone.time}
+							<div className='flex justify-center items-end gap-1 font-bold whitespace-nowrap'>
+								<h3 className='text-[2.5rem] leading-none'>
+									<ClockTime value={zone.time} />
 								</h3>
-								<span className='text-sm md:text-lg mb-1'>{zone.ampm}</span>
+								<span className='inline-block min-w-[1.6em] text-sm md:text-lg mb-1'>
+									{zone.ampm}
+								</span>
 							</div>
 							<div className='flex justify-between items-center gap-3 text-xs md:text-sm'>
-								<span>{zone.date}</span>
+								<span title={zone.date}>
+									{zone.weekdayShort}, {zone.dateShort}
+								</span>
 								<span className='flex items-center gap-1'>
-									{zone.timeOfDay === "day" ? (
+									{zone.isWorkingHours ? (
 										<>
-											<FiSun />
-											<span className='capitalize'>{zone.timeOfDay}</span>
+											<FiBriefcase />
+											<span>Working hours</span>
 										</>
 									) : (
 										<>
-											<MdOutlineModeNight className='rotate-45' />
-											<span className='capitalize'>{zone.timeOfDay}</span>
+											<FiCoffee />
+											<span>Off hours</span>
 										</>
 									)}
 								</span>
 							</div>
+							<p className='text-xs opacity-70 text-center'>
+								{zone.relativeToUser}
+							</p>
 						</>
 					) : (
 						<Skeleton />
 					)}
 				</div>
 			))}
-			<div>
+			{pinnedCities.length === 0 && (
 				<Link
 					to='/dashboard/world-clock'
-					className='flex items-center justify-center gap-2 text-xs md:text-sm font-medium cursor-pointer bg-black text-white border-foreground border py-2 md:py-3 px-4 md:px-6 rounded-full w-fit h-fit active:scale-95 transition-all duration-500 ease-in-out'>
+					className='flex w-full items-center gap-3 rounded-lg border border-dashed border-foreground/25 p-4 text-left transition-colors hover:bg-foreground/5 md:w-fit md:min-w-[15rem] md:shrink-0'>
+					<span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/10'>
+						<FiMapPin className='text-base' />
+					</span>
+					<span className='flex min-w-0 flex-col'>
+						<span className='text-sm font-semibold'>Pin up to 2 cities</span>
+						<span className='text-xs text-foreground/60'>
+							Feature them on your Home screen
+						</span>
+					</span>
+				</Link>
+			)}
+			<div className='flex items-center md:self-center shrink-0'>
+				<Link
+					to='/dashboard/world-clock'
+					className='flex items-center justify-center gap-2 text-xs md:text-sm font-medium cursor-pointer bg-black text-white border-foreground border py-2 md:py-3 px-4 md:px-6 rounded-full w-fit h-fit whitespace-nowrap active:scale-95 transition-all duration-500 ease-in-out'>
 					<span>See more</span>
 					<IoIosArrowRoundForward className='text-xl' />
 				</Link>

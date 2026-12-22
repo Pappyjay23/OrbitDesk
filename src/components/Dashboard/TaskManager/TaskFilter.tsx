@@ -1,20 +1,20 @@
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
-import { parseReadableDateToInput, stripTime } from "@/utils";
+import { getTaskDayKey, getViewerDayKey } from "@/utils/tasks";
 
 const TaskFilter = () => {
 	const { selectedTaskFilter, setSelectedTaskFilter, tasks } = UseTaskManager();
 
 	const isTaskInFilter = (task: Task, filterName: string) => {
-		const today = stripTime(new Date());
-		const taskDate = stripTime(new Date(parseReadableDateToInput(task.date)));
+		const today = getViewerDayKey();
+		const taskDay = getTaskDayKey(task);
 
 		switch (filterName) {
 			case "Today":
-				return taskDate.getTime() === today.getTime() && !task.isCompleted;
+				return taskDay === today && !task.isCompleted;
 			case "Upcoming":
-				return taskDate.getTime() > today.getTime() && !task.isCompleted;
+				return taskDay > today && !task.isCompleted;
 			case "Overdue":
-				return taskDate.getTime() < today.getTime() && !task.isCompleted;
+				return taskDay !== "" && taskDay < today && !task.isCompleted;
 			case "Completed":
 				return task.isCompleted;
 			case "All":

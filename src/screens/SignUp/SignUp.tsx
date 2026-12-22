@@ -24,6 +24,7 @@ const SignUpScreen = () => {
 	const isDarkTheme = theme === "dark";
 
 	const [loading, setLoading] = useState<boolean>(false);
+	const [demoLoading, setDemoLoading] = useState<boolean>(false);
 	const [formDetails, setFormDetails] = useState({
 		firstName: "",
 		lastName: "",
@@ -38,7 +39,19 @@ const SignUpScreen = () => {
 		password?: string;
 	}>({});
 
-	const { signUpWithEmail, signInWithGoogle, signInWithGitHub } = UserAuth();
+	const { signUpWithEmail, signInWithDemo, signInWithGoogle, signInWithGitHub } =
+		UserAuth();
+
+	const handleTryDemo = async () => {
+		setDemoLoading(true);
+		const result = await signInWithDemo();
+		if (!result.success) {
+			toast.error("The demo is unavailable right now. Please try again.");
+			setDemoLoading(false);
+			return;
+		}
+		navigate("/dashboard");
+	};
 
 	const handleChange =
 		<K extends keyof typeof formDetails>(key: K) =>
@@ -228,6 +241,20 @@ const SignUpScreen = () => {
 						<FaGithub className='text-xl' />
 						<span>Sign up with GitHub</span>
 					</button>
+					<button
+						onClick={handleTryDemo}
+						disabled={demoLoading}
+						type='button'
+						className='active:scale-95 mt-5 w-full bg-transparent border border-dashed border-foreground/60 px-4 py-3 rounded-[4px] cursor-pointer font-bold text-sm flex items-center justify-center gap-2 hover:bg-foreground hover:text-background disabled:opacity-70 transition-all duration-300 ease-in-out'>
+						{demoLoading ? (
+							<LoaderIcon className='h-3 w-3 animate-spin' />
+						) : (
+							<span>Try the demo — no account needed</span>
+						)}
+					</button>
+					<p className='mt-2 text-xs text-foreground/70 text-center'>
+						Just exploring? Open the demo workspace without signing up.
+					</p>
 					<p className='mt-5 text-sm'>
 						Already have an account?{" "}
 						<Link to='/login' className='font-bold'>

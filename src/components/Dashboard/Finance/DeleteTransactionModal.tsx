@@ -4,7 +4,7 @@ import { IoClose } from "react-icons/io5";
 interface DeleteTransactionModalProps {
 	isOpen: boolean;
 	onClose: () => void;
-	onDeleteTransaction: (transaction: TransactionType) => void;
+	onDeleteTransaction: (transaction: TransactionType) => void | Promise<void>;
 	transactionToBeDeleted: TransactionType;
 }
 
@@ -40,7 +40,7 @@ const DeleteTransactionModal = ({
 				<div className='flex justify-center gap-5'>
 					<button
 						onClick={() => {
-							onDeleteTransaction(transactionToBeDeleted);
+							void onDeleteTransaction(transactionToBeDeleted);
 							onClose();
 						}}
 						className='flex justify-center items-center bg-foreground text-background px-5 py-2 rounded-[6px] cursor-pointer font-bold active:scale-95 transition-all duration-500 ease-in-out'>

@@ -1,5 +1,7 @@
+import CurrencyDropdown from "@/components/ui/CurrencyDropdown";
 import Input from "@/components/ui/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown";
+import { UseCurrency } from "@/context/CurrencyContext";
 import { UseFinance } from "@/context/FinanceContext";
 import { UseTheme } from "@/context/ThemeContext";
 import {
@@ -8,6 +10,8 @@ import {
 	parseFormattedInput,
 	parseReadableDateToInput,
 } from "@/utils";
+import { currencySymbols } from "@/utils/constants";
+import { formatMoney, formatRateTimestamp } from "@/utils/currency";
 import { LoaderIcon } from "@/vectors/loader";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
@@ -46,10 +50,17 @@ const AddFinanceModal = ({
 		time: "",
 	});
 	const [displayAmount, setDisplayAmount] = useState("");
+	const [currency, setCurrency] = useState<string>("USD");
 	const [isLoading, setIsLoading] = useState<boolean>(false);
 	const [errors, setErrors] = useState<{ [key: string]: string }>({});
 	const { theme } = UseTheme();
 	const isDarkTheme = theme === "dark";
+	const { currencies } = UseCurrency();
+	// Fall back to the built-in ISO code list if the remote currency list failed
+	const currencyOptions =
+		currencies.length > 0
+			? currencies
+			: Object.keys(currencySymbols).map((code) => ({ name: code }));
 
 	const {
 		handleAddTransaction,
@@ -58,9 +69,12 @@ const AddFinanceModal = ({
 		isUpdateTransaction,
 		setIsUpdateTransaction,
 		setTransactionToUpdate,
+		globalFinanceCurrency,
+		convertAmount,
+		fxRatesUpdatedAt,
 	} = UseFinance();
 
-	const handleSubmit = () => {
+	const handleSubmit = async () => {
 		const result = transactionSchema.safeParse(formDetails);
 		if (!result.success) {
 			const fieldErrors: { [key: string]: string } = {};
@@ -83,10 +97,11 @@ const AddFinanceModal = ({
 					minute: "2-digit",
 				}),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
+				currency: currency.toUpperCase(),
 				transactionType: formDetails.transactionType.toLowerCase(),
 				category: formDetails.category.split(" ").join("_").toLocaleLowerCase(),
 			};
-			handleAddTransaction(newTransaction);
+			await handleAddTransaction(newTransaction);
 		} catch (err) {
 			console.error("Failed to add transaction:", err);
 		} finally {
@@ -106,7 +121,7 @@ const AddFinanceModal = ({
 		}
 	};
 
-	const handleEdit = () => {
+	const handleEdit = async () => {
 		const result = transactionSchema.safeParse(formDetails);
 		if (!result.success) {
 			const fieldErrors: { [key: string]: string } = {};
@@ -128,10 +143,12 @@ const AddFinanceModal = ({
 					minute: "2-digit",
 				}),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
+				// chosen denomination; legacy rows default to the display currency
+				currency: currency.toUpperCase(),
 				transactionType: formDetails.transactionType.toLowerCase(),
 				category: formDetails.category.split(" ").join("_").toLocaleLowerCase(),
 			};
-			handleEditTransaction(updatedTransaction);
+			await handleEditTransaction(updatedTransaction);
 		} catch (err) {
 			console.error("Failed to add transaction:", err);
 		} finally {
@@ -168,9 +185,13 @@ const AddFinanceModal = ({
 			setErrors({});
 			setIsUpdateTransaction(false);
 			setTransactionToUpdate(null);
+			setCurrency(globalFinanceCurrency.toUpperCase());
 		}
 
 		if (isOpen && transactionToUpdate && isUpdateTransaction) {
+			setCurrency(
+				(transactionToUpdate.currency || globalFinanceCurrency).toUpperCase()
+			);
 			setFormDetails({
 				id: transactionToUpdate?.id || "",
 				date: parseReadableDateToInput(transactionToUpdate?.date) || "",
@@ -192,8 +213,27 @@ const AddFinanceModal = ({
 			setDisplayAmount(
 				formatNumberForDisplay(String(transactionToUpdate?.amount))
 			);
+		} else if (isOpen && !isUpdateTransaction) {
+			setCurrency(globalFinanceCurrency.toUpperCase());
 		}
-	}, [isOpen]);
+	}, [
+		isOpen,
+		isUpdateTransaction,
+		transactionToUpdate,
+		globalFinanceCurrency,
+		setIsUpdateTransaction,
+		setTransactionToUpdate,
+	]);
+
+	const parsedAmount = Number(parseFormattedInput(formDetails.amount));
+	const hasPreviewAmount =
+		formDetails.amount !== "" && Number.isFinite(parsedAmount) && parsedAmount > 0;
+	const showConversionPreview =
+		currency.toUpperCase() !== globalFinanceCurrency.toUpperCase();
+	const convertedPreview =
+		showConversionPreview && hasPreviewAmount
+			? convertAmount(parsedAmount, currency)
+			: parsedAmount;
 
 	const validateField = (
 		field: string,
@@ -301,6 +341,32 @@ const AddFinanceModal = ({
 							/>
 							{errors.amount && (
 								<p className='text-xs text-red-500'>{errors.amount}</p>
+							)}
+						</div>
+						<div className='flex flex-col gap-1'>
+							<p className='text-sm font-bold'>Currency</p>
+							<div className='flex flex-wrap items-center justify-between gap-3'>
+								<CurrencyDropdown
+									value={currency}
+									onChange={setCurrency}
+									currencies={currencyOptions}
+								/>
+								{showConversionPreview && hasPreviewAmount && (
+									<span className='text-xs text-foreground/70'>
+										{convertedPreview !== null
+											? `≈ ${formatMoney(
+													convertedPreview,
+													globalFinanceCurrency
+											  )}`
+											: `No ${currency} → ${globalFinanceCurrency} rate available`}
+									</span>
+								)}
+							</div>
+							{showConversionPreview && fxRatesUpdatedAt && (
+								<p className='text-[10px] text-foreground/60'>
+									Converted at rates from{" "}
+									{formatRateTimestamp(fxRatesUpdatedAt)}
+								</p>
 							)}
 						</div>
 						<div className='flex flex-col gap-1'>

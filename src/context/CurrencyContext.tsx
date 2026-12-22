@@ -11,7 +11,6 @@ import {
 } from "@/api/endpoints/currencyExchange";
 import { currencyToCountryCode } from "@/utils/constants";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
-import { toast } from "sonner";
 import {
 	formatCalculatedAmount,
 	formatNumberForDisplay,
@@ -36,6 +35,7 @@ interface CurrencyContextType {
 	getFlagUrl: (currencyCode: string) => string | null;
 	handleSwap: () => void;
 	handleFromAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+	setFromAmountValue: (rawValue: string) => void;
 	setFromCurrency: (value: string) => void;
 	setToCurrency: (value: string) => void;
 }
@@ -94,16 +94,10 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 				const data = await fetchExchangeRate(fromCurrency);
 				const rate: number = data.rates[toCurrency];
 				setExchangeRate(rate);
-
-				if (fromAmount && !isNaN(Number(fromAmount))) {
-					const converted = parseFloat(fromAmount) * rate;
-					setToAmount(formatCalculatedAmount(converted));
-				}
+				// toAmount is recomputed by the conversion effect below when the
+				// rate changes, keeping this effect independent of fromAmount.
 			} catch (err) {
 				setError("Failed to fetch currency exchange rates");
-				toast.error(
-					"Failed to fetch currency exchange rates. Come back online to get updated rates."
-				);
 				console.error(err);
 			} finally {
 				setLoading(false);
@@ -134,15 +128,18 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 	};
 
 	// === Handle amount change ===
-	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const rawValue = e.target.value;
+	const setFromAmountValue = (rawValue: string) => {
 		const cleanValue = parseFormattedInput(rawValue);
 		const isNumeric = /^\d*(\.\d*)?$/.test(cleanValue);
 
 		if (isNumeric || cleanValue === "") {
 			setFromAmount(cleanValue);
-			setDisplayAmount(formatNumberForDisplay(rawValue));
+			setDisplayAmount(formatNumberForDisplay(cleanValue));
 		}
+	};
+
+	const handleFromAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		setFromAmountValue(e.target.value);
 	};
 
 	return (
@@ -160,6 +157,7 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
 				getFlagUrl,
 				handleSwap,
 				handleFromAmountChange,
+				setFromAmountValue,
 				setFromCurrency,
 				setToCurrency,
 			}}>

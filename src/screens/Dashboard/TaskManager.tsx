@@ -6,12 +6,22 @@ import ViewTaskModal from "@/components/Dashboard/TaskManager/ViewTaskModal";
 import Input from "@/components/ui/Input";
 import SelectDropdown from "@/components/ui/SelectDropdown";
 import { UseTaskManager, type Task } from "@/context/TaskManagerContext";
-import { formatIntlDate, parseReadableDateToInput, stripTime } from "@/utils";
+import { buildIcsFilename, buildTasksCalendar, downloadIcs } from "@/utils/ics";
+import {
+	getTaskDayKey,
+	getTaskDeadlineTime,
+	getViewerDayKey,
+} from "@/utils/tasks";
+import { getViewerTimeZone, getZoneInfo } from "@/utils/timezone";
 import { useEffect } from "react";
+import { FiCalendar } from "react-icons/fi";
 import { MdOutlineArrowOutward } from "react-icons/md";
 import { PiStackPlusFill } from "react-icons/pi";
+import { useLocation } from "react-router-dom";
+import { toast } from "sonner";
 
 const TaskManagerScreen = () => {
+	const location = useLocation();
 	const {
 		searchInput,
 		setSearchInput,
@@ -31,7 +41,7 @@ const TaskManagerScreen = () => {
 	} = UseTaskManager();
 
 	useEffect(() => {
-		// Check URL params on mount
+		// Check URL params (including command-palette deep links while mounted)
 		const params = new URLSearchParams(window.location.search);
 		const taskIdToOpen = params.get("openTask");
 
@@ -61,19 +71,19 @@ const TaskManagerScreen = () => {
 		return () => {
 			navigator.serviceWorker?.removeEventListener("message", handleMessage);
 		};
-	}, [tasks]);
+	}, [tasks, location.search, setSelectedTask, setShowViewTaskModal]);
 
 	const isTaskInActiveFilter = (task: Task) => {
-		const today = stripTime(new Date());
-		const taskDate = stripTime(new Date(parseReadableDateToInput(task.date)));
+		const today = getViewerDayKey();
+		const taskDay = getTaskDayKey(task);
 
 		switch (selectedTaskFilter.activeFilter) {
 			case "Today":
-				return taskDate.getTime() === today.getTime() && !task.isCompleted;
+				return taskDay === today && !task.isCompleted;
 			case "Upcoming":
-				return taskDate.getTime() > today.getTime() && !task.isCompleted;
+				return taskDay > today && !task.isCompleted;
 			case "Overdue":
-				return taskDate.getTime() < today.getTime() && !task.isCompleted;
+				return taskDay !== "" && taskDay < today && !task.isCompleted;
 			case "Completed":
 				return task.isCompleted;
 			default:
@@ -103,19 +113,25 @@ const TaskManagerScreen = () => {
 	});
 
 	const todayTasks = () => {
-		const today = stripTime(new Date());
+		const today = getViewerDayKey();
 		return tasks.filter((task) => {
-			const taskDate = stripTime(new Date(parseReadableDateToInput(task.date)));
-			return taskDate.getTime() === today.getTime() && !task.isCompleted;
+			return getTaskDayKey(task) === today && !task.isCompleted;
 		});
 	};
 
-	const getTodayDate = () => {
-		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const now = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
-		const date = formatIntlDate(tz, now);
+	const calendarTaskCount = tasks.filter(
+		(task) => getTaskDeadlineTime(task) !== null
+	).length;
 
-		return date;
+	const handleExportCalendar = () => {
+		const calendar = buildTasksCalendar(tasks);
+		if (!calendar) return;
+		downloadIcs(buildIcsFilename("orbitdesk-tasks"), calendar);
+		toast.success("Task calendar downloaded");
+	};
+
+	const getTodayDate = () => {
+		return getZoneInfo(getViewerTimeZone(), new Date()).date;
 	};
 
 	return (
@@ -187,6 +203,15 @@ const TaskManagerScreen = () => {
 								]}
 							/>
 						</div>
+						{calendarTaskCount > 0 && (
+							<button
+								type='button'
+								onClick={handleExportCalendar}
+								className='flex items-center justify-center gap-2 text-xs md:text-sm font-medium cursor-pointer border border-foreground py-2 px-5 min-w-[100px] rounded-full w-fit h-fit active:scale-95 transition-all duration-300 ease-in-out'>
+								<FiCalendar className='text-base' />
+								<span>Export .ics</span>
+							</button>
+						)}
 						<button
 							onClick={() => {
 								setShowAddTaskModal(true);

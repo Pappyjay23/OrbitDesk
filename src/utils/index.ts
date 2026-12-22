@@ -1,5 +1,6 @@
 import type { TransactionType } from "@/context/FinanceContext";
 import { useEffect, useState } from "react";
+import { getZoneInfo } from "./timezone";
 
 export const formatNumberForDisplay = (value: string): string => {
 	if (!value) return "";
@@ -42,31 +43,17 @@ export const useDebounce = <T>(value: T, delay: number): T => {
 };
 
 export const formatIntlTime = (timezone: string, date: Date): string => {
-	return new Intl.DateTimeFormat("en-US", {
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		hour12: true,
-		timeZone: timezone,
-	}).format(date);
+	const info = getZoneInfo(timezone, date);
+	return `${info.time} ${info.ampm}`;
 };
 
 export const formatIntlDate = (timezone: string, date: Date): string => {
-	return new Intl.DateTimeFormat("en-US", {
-		weekday: "long",
-		month: "long",
-		day: "numeric",
-		year: "numeric",
-		timeZone: timezone,
-	}).format(date);
+	return getZoneInfo(timezone, date).date;
 };
 
 export const formatIntlHourInZone = (timezone: string, date: Date): number => {
-	return +new Intl.DateTimeFormat("en-US", {
-		hour: "2-digit",
-		hour12: false,
-		timeZone: timezone,
-	}).format(date);
+	// hourCycle h23 through getZoneInfo guarantees 0–23 (never "24" at midnight).
+	return getZoneInfo(timezone, date).hour24;
 };
 
 export const formatReadableBalance = (
@@ -123,8 +110,33 @@ export const formatReadableBalance = (
 	);
 };
 
+/**
+ * Parse a date-only string ("YYYY-MM-DD") as a LOCAL calendar date.
+ * `new Date("2026-12-21")` is UTC midnight, so `.getDate()` returns the 20th in
+ * every negative UTC offset (all of the Americas). Never use that for
+ * date-only values — use this instead.
+ */
+export const parseDateOnly = (value: string): Date | null => {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+	if (!match) return null;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const date = new Date(year, month - 1, day);
+	if (
+		Number.isNaN(date.getTime()) ||
+		date.getFullYear() !== year ||
+		date.getMonth() !== month - 1 ||
+		date.getDate() !== day
+	) {
+		return null;
+	}
+	return date;
+};
+
 export const formatReadableDate = (dateString: string) => {
-	const date = new Date(dateString);
+	const date = parseDateOnly(dateString) ?? new Date(dateString);
+	if (Number.isNaN(date.getTime())) return "";
 
 	const day = date.getDate();
 	const month = date.toLocaleString("en-US", { month: "long" });
@@ -211,12 +223,18 @@ export const generateSmartYearOptions = (
 	const endYear = currentYear + futureYears;
 
 	if (transactions.length > 0) {
-		const earliestTransactionYear = Math.min(
-			...transactions.map((t) => new Date(t.date).getFullYear())
-		);
+		const years = transactions
+			.map((t) => {
+				const isoDate = parseReadableDateToInput(t.date);
+				return parseDateOnly(isoDate || t.date)?.getFullYear();
+			})
+			.filter((year): year is number => typeof year === "number");
 
-		if (earliestTransactionYear < startYear) {
-			startYear = earliestTransactionYear;
+		if (years.length > 0) {
+			const earliestTransactionYear = Math.min(...years);
+			if (earliestTransactionYear < startYear) {
+				startYear = earliestTransactionYear;
+			}
 		}
 	}
 
@@ -227,15 +245,29 @@ export const generateSmartYearOptions = (
 };
 
 const parseTransactionDate = (dateStr: string, timeStr: string) => {
-	const cleanDate = dateStr.replace(/(\d+)(st|nd|rd|th)/, "$1");
-	return new Date(`${cleanDate} ${timeStr}`);
+	const isoDate =
+		parseReadableDateToInput(dateStr) || (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : "");
+	const date = isoDate ? parseDateOnly(isoDate) : null;
+	if (!date) return new Date(NaN);
+
+	const isoTime =
+		parseReadableTimeToInput(timeStr) ||
+		(/^\d{2}:\d{2}/.test(timeStr) ? timeStr.slice(0, 5) : "");
+	if (isoTime) {
+		const [hours, minutes] = isoTime.split(":").map(Number);
+		date.setHours(hours, minutes, 0, 0);
+	}
+	return date;
 };
 
 export const sortTransactions = (transactions: TransactionType[]) => {
 	return [...transactions].sort((a, b) => {
 		const dateA = parseTransactionDate(a.date, a.time);
 		const dateB = parseTransactionDate(b.date, b.time);
-		return dateB.getTime() - dateA.getTime(); // newest → oldest
+		const diff = dateB.getTime() - dateA.getTime(); // newest → oldest
+		if (Number.isFinite(diff) && diff !== 0) return diff;
+		// Stable tie-break so online/offline order and exports are deterministic.
+		return a.id.localeCompare(b.id);
 	});
 };
 
