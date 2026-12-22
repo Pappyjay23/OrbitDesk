@@ -26,8 +26,7 @@ const FinanceInsightsCard = ({
 		transactions,
 		month,
 		year,
-		convertAmount,
-		globalFinanceCurrency
+		convertAmount
 	);
 
 	const money = (value: number) =>

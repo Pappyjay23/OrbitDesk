@@ -19,7 +19,7 @@ import { UseFinance, type TransactionType } from "@/context/FinanceContext";
 import { Link } from "react-router-dom";
 import DeleteTransactionModal from "./DeleteTransactionModal";
 import { formatReadableBalance } from "@/utils";
-import { formatMoney } from "@/utils/currency";
+import { formatMoney, normalizeTransactionCurrency } from "@/utils/currency";
 
 interface FinanceTransactionsProps {
 	transactionType: "income" | "expense";
@@ -67,10 +67,8 @@ const FinanceTransactions = ({
 
 	const getDisplayAmount = (transaction: TransactionType) => {
 		const displayCurrency = globalFinanceCurrency.toUpperCase();
-		const originalCurrency = (
-			transaction.currency || globalFinanceCurrency
-		).toUpperCase();
-		const converted = convertAmount(transaction.amount, transaction.currency);
+		const originalCurrency = normalizeTransactionCurrency(transaction.currency);
+		const converted = convertAmount(transaction.amount, originalCurrency);
 
 		if (converted !== null) {
 			return {

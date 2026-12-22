@@ -1,4 +1,5 @@
 import type { TransactionType } from "@/context/FinanceContext";
+import { normalizeTransactionCurrency } from "./currency";
 
 export type CategoryInsight = {
 	category: string;
@@ -48,8 +49,7 @@ export const getFinanceInsights = (
 	transactions: TransactionType[],
 	month: string,
 	year: string,
-	convertAmount: (amount: number, fromCurrency?: string | null) => number | null,
-	displayCurrency = "USD"
+	convertAmount: (amount: number, fromCurrency?: string | null) => number | null
 ): FinanceInsights => {
 	let income = 0;
 	let expenses = 0;
@@ -69,9 +69,7 @@ export const getFinanceInsights = (
 
 		const converted = convertAmount(transaction.amount, transaction.currency);
 		if (converted === null) {
-			missing.add(
-				(transaction.currency || displayCurrency).toUpperCase()
-			);
+			missing.add(normalizeTransactionCurrency(transaction.currency));
 			continue;
 		}
 		transactionCount += 1;

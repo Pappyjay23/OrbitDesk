@@ -51,8 +51,7 @@ describe("getFinanceInsights", () => {
 			ledger,
 			"December",
 			"2026",
-			convert,
-			"USD"
+			convert
 		);
 		expect(insights.transactionCount).toBe(5);
 		expect(insights.income).toBeCloseTo(1110, 5);
@@ -100,6 +99,26 @@ describe("getFinanceInsights", () => {
 			transactionCount: 0,
 			missingCurrencies: [],
 		});
+	});
+
+	it("falls back to NGN for a legacy row with no currency when its rate is missing", () => {
+		const legacyRow = tx(
+			"e3",
+			"expense",
+			"food",
+			1000,
+			undefined,
+			"2nd May 2026",
+			"Legacy lunch"
+		);
+		const insights = getFinanceInsights(
+			[legacyRow],
+			"May",
+			"2026",
+			() => null
+		);
+		expect(insights.missingCurrencies).toEqual(["NGN"]);
+		expect(insights.transactionCount).toBe(0);
 	});
 
 	it("falls back to the category label when description is blank", () => {

@@ -1,5 +1,19 @@
 import { currencySymbols } from "./constants";
 
+/** Denomination assumed for legacy transaction rows saved before per-row currencies. */
+export const LEGACY_TRANSACTION_CURRENCY = "NGN";
+
+/**
+ * Normalize a transaction's currency at read/write boundaries. Missing or blank
+ * values fall back to the legacy NGN assumption instead of the display currency.
+ */
+export const normalizeTransactionCurrency = (
+	currency?: string | null
+): string => {
+	const code = (currency ?? "").trim().toUpperCase();
+	return code || LEGACY_TRANSACTION_CURRENCY;
+};
+
 /**
  * Cross-rate from a single USD-based table (`1 USD = usdRates[code] code`):
  * `rate(from -> to) = usdRates[to] / usdRates[from]`.

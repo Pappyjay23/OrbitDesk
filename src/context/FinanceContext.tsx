@@ -28,7 +28,10 @@ import {
 	updateTransactionInSupabase,
 } from "@/utils/supabase/supabaseService";
 import { toast } from "sonner";
-import { convertCurrencyAmount } from "@/utils/currency";
+import {
+	convertCurrencyAmount,
+	normalizeTransactionCurrency,
+} from "@/utils/currency";
 import { sortTransactions } from "@/utils";
 
 export type SelectedDropdownOption = {
@@ -117,7 +120,7 @@ export const FinanceProvider = ({
 		(amount: number, fromCurrency?: string | null): number | null =>
 			convertCurrencyAmount(
 				amount,
-				fromCurrency,
+				normalizeTransactionCurrency(fromCurrency),
 				globalFinanceCurrency,
 				usdRates
 			),
@@ -131,14 +134,14 @@ export const FinanceProvider = ({
 			for (const t of txs) {
 				const converted = convertAmount(t.amount, t.currency);
 				if (converted === null) {
-					missing.add((t.currency || globalFinanceCurrency).toUpperCase());
+					missing.add(normalizeTransactionCurrency(t.currency));
 				} else {
 					total += converted;
 				}
 			}
 			return { total, missingCurrencies: Array.from(missing) };
 		},
-		[convertAmount, globalFinanceCurrency]
+		[convertAmount]
 	);
 
 	const defaultMonth = new Intl.DateTimeFormat("en-US", {
@@ -190,7 +193,9 @@ export const FinanceProvider = ({
 			// convert instead of relabelling historical amounts.
 			const record: TransactionType = {
 				...transaction,
-				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
+				currency: normalizeTransactionCurrency(
+					transaction.currency || globalFinanceCurrency
+				),
 			};
 			setTransactions((prev) => sortTransactions([...prev, record]));
 			try {
@@ -226,7 +231,9 @@ export const FinanceProvider = ({
 		async (transaction: TransactionType) => {
 			const record: TransactionType = {
 				...transaction,
-				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
+				currency: normalizeTransactionCurrency(
+					transaction.currency || globalFinanceCurrency
+				),
 			};
 			setTransactions((prev) =>
 				sortTransactions(prev.map((t) => (t.id === record.id ? record : t)))

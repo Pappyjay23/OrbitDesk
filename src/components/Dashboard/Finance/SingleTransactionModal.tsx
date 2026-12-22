@@ -2,7 +2,7 @@ import { IoClose } from "react-icons/io5";
 import type { TransactionTypeWithIcon } from "./FinanceTransactions";
 import { UseFinance } from "@/context/FinanceContext";
 import { currencySymbols } from "@/utils/constants";
-import { formatMoney } from "@/utils/currency";
+import { formatMoney, normalizeTransactionCurrency } from "@/utils/currency";
 import { formatReadableBalance } from "@/utils";
 
 const SingleTransactionModal = ({
@@ -16,11 +16,13 @@ const SingleTransactionModal = ({
 }) => {
 	const { globalFinanceCurrency, convertAmount } = UseFinance();
 
+	const originalCurrency = selectedTransaction
+		? normalizeTransactionCurrency(selectedTransaction.currency)
+		: null;
 	const converted = selectedTransaction
-		? convertAmount(selectedTransaction.amount, selectedTransaction.currency)
+		? convertAmount(selectedTransaction.amount, originalCurrency)
 		: null;
 	const shownAmount = converted ?? selectedTransaction?.amount ?? 0;
-	const originalCurrency = selectedTransaction?.currency?.toUpperCase();
 	const shownCurrency =
 		converted === null && originalCurrency
 			? originalCurrency

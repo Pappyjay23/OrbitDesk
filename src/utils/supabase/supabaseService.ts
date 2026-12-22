@@ -4,6 +4,7 @@ import { supabase } from "./supabaseClient";
 import type { TransactionType } from "@/context/FinanceContext";
 import type { Task } from "@/context/TaskManagerContext";
 import { formatReadableDate, formatReadableTime } from "..";
+import { normalizeTransactionCurrency } from "@/utils/currency";
 import { formatTaskDeadline, resolveTaskDeadline } from "@/utils/tasks";
 
 export const syncCityToSupabase = async (city: ClockCity, user: User) => {
@@ -97,9 +98,7 @@ export const buildTransactionInsertRow = (
 	category: transaction.category,
 	description: transaction.description,
 	amount: transaction.amount,
-	currency: transaction.currency
-		? transaction.currency.toUpperCase()
-		: null,
+	currency: normalizeTransactionCurrency(transaction.currency),
 	date: transaction.date,
 	time: transaction.time,
 	user_id: userId,
@@ -110,9 +109,7 @@ export const buildTransactionUpdateRow = (transaction: TransactionType) => ({
 	category: transaction.category,
 	description: transaction.description,
 	amount: transaction.amount,
-	currency: transaction.currency
-		? transaction.currency.toUpperCase()
-		: null,
+	currency: normalizeTransactionCurrency(transaction.currency),
 	date: transaction.date,
 	time: transaction.time,
 	updated_at: new Date().toISOString(),
@@ -179,7 +176,7 @@ export const fetchUserTransactionsFromSupabase = async (
 		category: (item.category ?? "").split(" ").join("_"),
 		description: item.description ?? "",
 		amount: item.amount,
-		currency: item.currency ?? undefined,
+		currency: normalizeTransactionCurrency(item.currency),
 		date: item.date,
 		time: item.time,
 	})) as TransactionType[];
