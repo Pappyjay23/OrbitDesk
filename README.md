@@ -87,7 +87,7 @@ flowchart LR
 - **Zod** — form validation
 - **Recharts** — finance & crypto charts
 - **vite-plugin-pwa + Workbox** — service worker, precache, runtime caching, push notifications
-- **Vitest** — 112 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox summaries, ordering, currency and clock rendering
+- **Vitest** - 115 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox summaries, ordering, currency, clock rendering and the Open Graph metadata contract
 - **GitHub Actions** — lint, typecheck, unit tests, production build
 
 ## 🧠 Engineering notes
@@ -190,13 +190,25 @@ npm run preview   # serve the production build
 | `npm run build` | `tsc -b` + production bundle |
 | `npm run lint` | ESLint (0 errors, 0 warnings) |
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
-| `npm test` | Vitest unit suite (112 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox, ordering, currency, ClockTime) |
+| `npm test` | Vitest unit suite (115 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox, ordering, currency, ClockTime, Open Graph metadata contract) |
 | `npm run test:watch` | Vitest watch mode |
+| `npm run check:og` | Fetch production as a WhatsApp crawler and verify the Open Graph/Twitter tags, absolute URLs, and that `og:image` returns `200`, `image/*`, valid 1200×630 dimensions and is under WhatsApp's 600 KB limit. Override the target with `-- --url <url>` or `OG_CHECK_URL`. |
 | `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (13 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, offline ordering, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
 | `npm run screenshots` | Build, start preview on port 4174, sign into the seeded demo and regenerate the full desktop dark-mode gallery in `docs/screenshots/`, the landing hero dashboard preview (`public/landing.jpg`) and the 1200×630 Open Graph card (`public/og-image.jpg`) (restores temporary state; uses Chrome via Playwright) |
 
 CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
+
+### Link previews (Open Graph)
+
+`index.html` defines absolute production Open Graph/Twitter tags pointing at `https://orbit-desk-vp.vercel.app/og-image.jpg`. `tests/unit/ogMetadata.test.ts` guards the metadata contract in `npm test` / CI (required tags, absolute production URLs, existing 1200×630 JPEG under WhatsApp's 600 KB limit).
+
+When changing the share card:
+
+1. Ship the new image under a **new filename** (for example `og-image-v2.jpg`) and update `index.html` (and `scripts/capture-screenshots.mjs` if the script generates it). Keep the old file online so already-shared links keep working.
+2. Update the constants in `tests/unit/ogMetadata.test.ts` and run `npm test`.
+3. After deploying, run `npm run check:og` and inspect the Vercel deployment's **Open Graph** tab or Facebook Sharing Debugger.
+4. Test on a phone with a URL that has never been shared: messaging platforms cache previews per URL, and messages that were already sent never update. A `?v=2` query string can still hit cache when `og:url` is unchanged, so use a fresh path/canonical for verification.
 
 ## 📁 Project structure
 
@@ -207,7 +219,7 @@ src/
   context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
   screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
   utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, cityOrder.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, notificationPreferences.ts, outbox.ts, outboxEvents.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
-  scripts/        capture-screenshots.mjs (regenerates docs/screenshots/)
+  scripts/        capture-screenshots.mjs (regenerates docs/screenshots/), check-og.mjs (live OG check)
   docs/           screenshots/ (full gallery + gallery README)
 supabase/
   functions/send-push-notifications/   Edge Function (v14)
