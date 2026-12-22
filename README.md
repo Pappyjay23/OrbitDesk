@@ -32,6 +32,7 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 
 - **World clocks that are actually correct** — IANA timezone engine built directly on `Intl.DateTimeFormat` (never locale-string round-trips). DST-aware, half-hour/45-minute zones, date-line crossings, GMT offsets (`GMT+0`, `GMT+5:30`), relative deltas ("3h behind you"), and honest 09:00–17:00 working-hours status. The city picker uses `Intl.supportedValuesOf("timeZone")` — no network dependency.
 - **Global task manager with push reminders** — Every task stores a canonical UTC deadline (`due_at`) plus the IANA zone it was chosen in (`due_timezone`), so travel never silently moves a deadline. Offline edits go through an ordered per-user outbox. Due reminders are delivered by a `pg_cron → pg_net → Edge Function → Web Push` pipeline.
+- **Focus mode ("your own world")** — open **Focus** from the dashboard, pick a pending task, run a 25-minute timer (fixed-slot `ClockTime` digits) with your music player controls right there. Completed or meaningful partial sessions are logged to `focus_sessions` (owner-only RLS) and the timer pauses, resets, finishes early or closes with Escape.
 - **Multi-currency finance tracker** — Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled.
 - **Fiat & crypto converter** — Live fiat conversion (exchangerate-api), real ECB historical daily rates via Frankfurter, and CoinGecko crypto prices/history with caching and retry/backoff.
 - **Offline-first PWA** — Installable, service-worker precache, offline fallback, IndexedDB caches per domain, ordered sync outboxes with automatic retry, and error-boundary protection.
@@ -132,6 +133,7 @@ The schema is versioned in [`supabase/migrations/`](supabase/migrations) (applie
 | `20261221192427_harden_rls_push_and_reminder_rpc.sql` | Owner-only RLS, `register_push_subscription` RPC, rebuilt reminder RPC, index/search_path cleanup |
 | `20261221192504_lockdown_push_rpc_grants.sql` | Revoke anon/public execute from SECURITY DEFINER RPCs |
 | `20261221192913_push_notification_scheduler.sql` | `pg_cron` job + Vault-backed `dispatch_push_notifications()` |
+| `20261222104619_focus_sessions.sql` | Focus-mode session log (`focus_sessions`) with owner-only RLS |
 
 Apply them with the Supabase CLI (`npx supabase link --project-ref <ref>` then `npx supabase db push`) or paste each file into the Dashboard SQL editor in order. The baseline migration builds the full schema from zero, so a fresh local stack can be created with `npx supabase start && npx supabase db reset`.
 
@@ -209,7 +211,7 @@ tests/unit/                            Vitest suites
 - Generated Supabase TypeScript types replacing hand-written row casts
 - Transaction-date FX conversion option (currently totals convert at the latest cached rate, clearly timestamped)
 - Historical fiat chart is limited to ECB reference currencies (~30 majors, business days) — NGN pairs show an explanatory empty state
-- Focus mode (task focus timer + music), timezone overlap/meeting planner, command palette, ZIP data export
+- Timezone overlap/meeting planner with client-local task times and `.ics` export, command palette, notification preferences, unified outbox + sync-status chip, finance insights, ZIP data export
 
 ## ✍ Credits
 
