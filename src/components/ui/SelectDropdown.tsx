@@ -1,5 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+	type KeyboardEvent,
+} from "react";
 import { LuChevronDown } from "react-icons/lu";
+import FloatingMenu from "./FloatingMenu";
 
 const defaultData = [
 	{ id: 1, name: "January" },
@@ -34,39 +42,94 @@ const SelectDropdown = ({
 	onChange,
 	options = defaultData,
 	className,
-    isRounded=true,
+	isRounded = true,
 }: SelectDropdownProps) => {
 	const [isOpen, setIsOpen] = useState(false);
+	const [activeIndex, setActiveIndex] = useState(0);
 	const dropdownRef = useRef<HTMLDivElement>(null);
+	const activeOptionRef = useRef<HTMLButtonElement | null>(null);
+	const listboxId = useId();
+
+	const closeMenu = useCallback(() => {
+		setIsOpen(false);
+		setActiveIndex(0);
+	}, []);
+
+	const selectedIndex = Math.max(
+		0,
+		options.findIndex((option) => option.name === value)
+	);
+	const safeActiveIndex = Math.min(
+		activeIndex,
+		Math.max(options.length - 1, 0)
+	);
+
+	useEffect(() => {
+		if (!isOpen) return;
+		activeOptionRef.current?.scrollIntoView({ block: "nearest" });
+	}, [activeIndex, isOpen]);
 
 	const handleSelectChange = (id: number) => {
 		const selectedOption = options.find((option) => option.id === id);
 		if (selectedOption) {
 			onChange(selectedOption.name);
-			setIsOpen(false);
+			closeMenu();
+			dropdownRef.current
+				?.querySelector<HTMLButtonElement>("button")
+				?.focus({ preventScroll: true });
 		}
 	};
 
-	useEffect(() => {
-		const handleClickOutside = (event: MouseEvent) => {
-			if (
-				dropdownRef.current &&
-				!dropdownRef.current.contains(event.target as Node)
-			) {
-				setIsOpen(false);
-			}
-		};
+	const openMenu = () => {
+		setActiveIndex(selectedIndex);
+		setIsOpen(true);
+	};
 
-		document.addEventListener("mousedown", handleClickOutside);
-		return () => document.removeEventListener("mousedown", handleClickOutside);
-	}, []);
+	const handleToggle = () => {
+		if (isOpen) {
+			closeMenu();
+		} else {
+			openMenu();
+		}
+	};
+
+	const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			if (!isOpen) {
+				openMenu();
+				return;
+			}
+			if (options.length === 0) return;
+			const delta = event.key === "ArrowDown" ? 1 : -1;
+			setActiveIndex((prev) => {
+				const start = Math.min(prev, options.length - 1);
+				return (start + delta + options.length) % options.length;
+			});
+		} else if (isOpen && event.key === "Home") {
+			event.preventDefault();
+			setActiveIndex(0);
+		} else if (isOpen && event.key === "End") {
+			event.preventDefault();
+			setActiveIndex(Math.max(options.length - 1, 0));
+		} else if (isOpen && (event.key === "Enter" || event.key === " ")) {
+			event.preventDefault();
+			const option = options[safeActiveIndex];
+			if (option) handleSelectChange(option.id);
+		}
+	};
 
 	const selectedValue = value;
 
 	return (
-		<div className={`relative ${className}`} ref={dropdownRef}>
+		<div className={`relative ${className ?? ""}`} ref={dropdownRef}>
 			<button
-				onClick={() => setIsOpen(!isOpen)}
+				type='button'
+				aria-haspopup='listbox'
+				aria-expanded={isOpen}
+				aria-controls={isOpen ? listboxId : undefined}
+				onClick={handleToggle}
+				onKeyDown={handleTriggerKeyDown}
 				className={`flex items-center justify-between gap-2 border border-foreground/30 border-foreground-30 px-3 py-1.5 ${isRounded ? "rounded-full" : "rounded-sm"}  shadow-sm hover:bg-foreground/5 hover:bg-foreground-5 transition-colors cursor-pointer w-full`}>
 				<span className='text-xs md:text-sm font-light'>{selectedValue}</span>
 				<LuChevronDown
@@ -76,30 +139,53 @@ const SelectDropdown = ({
 				/>
 			</button>
 
-			{isOpen && (
-				<div className='absolute top-full left-0 mt-2 w-full min-w-[100px] bg-background border border-foreground/20 border-foreground-20 rounded-lg shadow-xl z-50 max-h-60 overflow-hidden'>
-					<div className='overflow-y-auto max-h-60'>
-						{options.length === 0 ? (
-							<div className='px-4 py-8 text-center text-sm text-foreground/50 text-foreground-50'>
-								No data found.
-							</div>
-						) : (
-							options.map((opt) => (
+			<FloatingMenu
+				open={isOpen}
+				anchorRef={dropdownRef}
+				onClose={closeMenu}
+				align='start'
+				width='anchor'
+				minWidth={100}
+				maxHeightCap={240}>
+				<div
+					id={listboxId}
+					role='listbox'
+					aria-label={selectedValue ? `${selectedValue} options` : "Options"}
+					className='py-1'>
+					{options.length === 0 ? (
+						<div className='px-4 py-8 text-center text-sm text-foreground/50 text-foreground-50'>
+							No data found.
+						</div>
+					) : (
+						options.map((opt, idx) => {
+							const active = idx === safeActiveIndex;
+							const selected = selectedValue === opt.name;
+							return (
 								<button
 									key={opt.id}
+									type='button'
+									role='option'
+									aria-selected={selected}
+									data-active={active || undefined}
+									ref={active ? activeOptionRef : undefined}
+									onMouseEnter={() => setActiveIndex(idx)}
 									onClick={() => handleSelectChange(opt.id)}
-									className={`w-full flex items-center gap-3 px-4 py-2 hover:bg-foreground/5 hover:bg-foreground-5 transition-colors cursor-pointer ${
-										selectedValue === opt.name ? "bg-foreground/10 bg-foreground-10" : ""
+									className={`w-full flex items-center gap-3 px-4 py-2 transition-colors cursor-pointer ${
+										selected
+											? "bg-foreground/10 bg-foreground-10"
+											: active
+											? "bg-foreground/5 bg-foreground-5"
+											: "hover:bg-foreground/5 hover:bg-foreground-5"
 									}`}>
 									<span className='text-xs md:text-sm font-light'>
 										{opt.name}
 									</span>
 								</button>
-							))
-						)}
-					</div>
+							);
+						})
+					)}
 				</div>
-			)}
+			</FloatingMenu>
 		</div>
 	);
 };

@@ -129,6 +129,99 @@ test.describe("OrbitDesk smoke", () => {
 		);
 	});
 
+	test("floating dropdowns flip above, stay in the viewport, and close with Escape", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await page.setViewportSize({ width: 1280, height: 640 });
+
+		await page.goto("/dashboard/currency", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		const sendLabel = page
+			.locator("label")
+			.filter({ hasText: "You send" })
+			.first();
+		await expect(sendLabel).toBeVisible();
+
+		// Move the trigger to the bottom edge so the menu has to flip upward.
+		await sendLabel.evaluate((element) =>
+			element.scrollIntoView({ block: "end" })
+		);
+		await page.waitForTimeout(250);
+		const trigger = sendLabel.locator("button").first();
+		await trigger.click();
+
+		const menu = page.locator("body > [data-floating-menu]");
+		await expect(menu).toBeVisible();
+		await expect(menu).toHaveAttribute("data-placement", "top");
+		const viewport = page.viewportSize()!;
+		const menuBox = await menu.boundingBox();
+		expect(menuBox).not.toBeNull();
+		expect(menuBox!.x).toBeGreaterThanOrEqual(8);
+		expect(menuBox!.y).toBeGreaterThanOrEqual(8);
+		expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(
+			viewport.width - 8 + 0.5
+		);
+		expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(
+			viewport.height - 8 + 0.5
+		);
+		// Long option lists stay capped and scroll instead of growing offscreen.
+		expect(menuBox!.height).toBeLessThanOrEqual(321);
+		expect(menuBox!.height).toBeGreaterThan(120);
+		await expect(page.getByLabel("Search currencies")).toBeVisible();
+		await expect(page.getByLabel("Search currencies")).toBeFocused();
+
+		// Escape closes only the dropdown and returns focus to its trigger.
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		await expect(trigger).toBeFocused();
+
+		// SelectDropdown inside the Add Transaction modal is portaled, visible
+		// within the viewport, and selectable.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		const modalViewport = page.viewportSize()!;
+		await page.goto("/dashboard/finance", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.getByRole("button", { name: /^Add$/ }).first().click();
+		await expect(page.getByText("Add Transaction")).toBeVisible();
+
+		await page
+			.getByRole("button", { name: /^Select Transaction Type$/ })
+			.click();
+		const selectMenu = page.locator("body > [data-floating-menu]");
+		await expect(selectMenu).toBeVisible();
+		const selectBox = await selectMenu.boundingBox();
+		expect(selectBox).not.toBeNull();
+		expect(selectBox!.x).toBeGreaterThanOrEqual(8);
+		expect(selectBox!.y).toBeGreaterThanOrEqual(8);
+		expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(
+			modalViewport.width - 8 + 0.5
+		);
+		expect(selectBox!.y + selectBox!.height).toBeLessThanOrEqual(
+			modalViewport.height - 8 + 0.5
+		);
+		// A short fixed option list fits without an unnecessary scrollbar.
+		const typeOverflow = await selectMenu.evaluate((element) => ({
+			scrollHeight: element.scrollHeight,
+			clientHeight: element.clientHeight,
+			overflowY: getComputedStyle(element).overflowY,
+		}));
+		expect(typeOverflow.overflowY).toBe("hidden");
+		expect(typeOverflow.scrollHeight).toBeLessThanOrEqual(
+			typeOverflow.clientHeight + 1
+		);
+		await selectMenu.getByRole("option", { name: "Income" }).click();
+		await expect(selectMenu).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Income" })).toBeVisible();
+
+		// Escape closes a nested dropdown without closing the modal.
+		await page.getByRole("button", { name: /^Select Category$/ }).click();
+		await expect(selectMenu).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(selectMenu).toHaveCount(0);
+		await expect(page.getByText("Add Transaction")).toBeVisible();
+	});
+
 	test("meeting planner surfaces compromise windows, highlighting and pairwise overlaps", async ({
 		page,
 	}) => {
@@ -731,6 +824,7 @@ test.describe("task timezones and calendar export", () => {
 		await page.locator("#date").fill("2027-01-15");
 		await page.locator("#time").fill("14:00");
 		await page.locator("#task-timezone").click();
+		await expect(page.getByLabel("Search timezones")).toBeFocused();
 		await page.getByLabel("Search timezones").fill("New York");
 		await page.getByRole("option", { name: /New York/ }).first().click();
 		await expect(page.getByText(/Saved as/)).toContainText(

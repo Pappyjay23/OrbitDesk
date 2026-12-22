@@ -5,8 +5,17 @@ import {
 	getZoneAbbreviation,
 	getZoneInfo,
 } from "@/utils/timezone";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+	type KeyboardEvent,
+} from "react";
 import { FiChevronDown, FiSearch } from "react-icons/fi";
+import FloatingMenu from "./FloatingMenu";
 
 type ZoneOption = {
 	tz: string;
@@ -46,7 +55,11 @@ const TimezoneSelect = ({
 }: TimezoneSelectProps) => {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
+	const [activeIndex, setActiveIndex] = useState(0);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const activeOptionRef = useRef<HTMLButtonElement | null>(null);
+	const searchInputRef = useRef<HTMLInputElement>(null);
+	const listboxId = useId();
 	const viewerZone = useMemo(() => getViewerTimeZone(), []);
 
 	const options = useMemo<ZoneOption[]>(() => {
@@ -86,28 +99,72 @@ const TimezoneSelect = ({
 			terms.every((term) => option.searchText.includes(term))
 		);
 	}, [options, query]);
+	const safeActiveIndex = Math.min(
+		activeIndex,
+		Math.max(filtered.length - 1, 0)
+	);
+
+	const closeMenu = useCallback(() => {
+		setOpen(false);
+		setQuery("");
+		setActiveIndex(0);
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
-		const handlePointerDown = (event: PointerEvent) => {
-			if (!rootRef.current?.contains(event.target as Node)) {
-				setOpen(false);
+		activeOptionRef.current?.scrollIntoView({ block: "nearest" });
+	}, [activeIndex, open]);
+
+	const selectZone = (timeZone: string) => {
+		onChange(timeZone);
+		closeMenu();
+		document.getElementById(id)?.focus({ preventScroll: true });
+	};
+
+	const handleToggle = () => {
+		if (open) {
+			closeMenu();
+			return;
+		}
+		const selectedIndex = options.findIndex((option) => option.tz === value);
+		setQuery("");
+		setActiveIndex(Math.max(selectedIndex, 0));
+		setOpen(true);
+	};
+
+	const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			if (!open) {
+				const selectedIndex = options.findIndex(
+					(option) => option.tz === value
+				);
 				setQuery("");
+				setActiveIndex(Math.max(selectedIndex, 0));
+				setOpen(true);
 			}
-		};
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				setOpen(false);
-				setQuery("");
+		}
+	};
+
+	const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			if (filtered.length > 0) {
+				setActiveIndex((safeActiveIndex + 1) % filtered.length);
 			}
-		};
-		document.addEventListener("pointerdown", handlePointerDown);
-		document.addEventListener("keydown", handleKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", handlePointerDown);
-			document.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [open]);
+		} else if (event.key === "ArrowUp") {
+			event.preventDefault();
+			if (filtered.length > 0) {
+				setActiveIndex(
+					(safeActiveIndex - 1 + filtered.length) % filtered.length
+				);
+			}
+		} else if (event.key === "Enter") {
+			event.preventDefault();
+			const choice = filtered[safeActiveIndex];
+			if (choice) selectZone(choice.tz);
+		}
+	};
 
 	return (
 		<div ref={rootRef} className='relative w-full'>
@@ -116,8 +173,10 @@ const TimezoneSelect = ({
 				id={id}
 				aria-haspopup='listbox'
 				aria-expanded={open}
+				aria-controls={open ? listboxId : undefined}
 				aria-label={label}
-				onClick={() => setOpen((prev) => !prev)}
+				onClick={handleToggle}
+				onKeyDown={handleTriggerKeyDown}
 				className='flex w-full items-center justify-between gap-2 rounded-[4px] border border-foreground/30 bg-background px-3 py-2 text-left text-sm cursor-pointer transition-colors hover:border-foreground/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/40'>
 				<span className='min-w-0 truncate'>
 					{selected ? formatOptionLabel(selected) : value}
@@ -129,59 +188,74 @@ const TimezoneSelect = ({
 				/>
 			</button>
 
-			{open && (
-				<div className='mt-2 rounded-lg border border-foreground/20 bg-background p-2 shadow-xl'>
+			<FloatingMenu
+				open={open}
+				anchorRef={rootRef}
+				onClose={closeMenu}
+				align='start'
+				width='anchor'
+				maxHeightCap={280}
+				initialFocusRef={searchInputRef}>
+				<div className='sticky top-0 z-10 border-b border-foreground/10 bg-background p-2'>
 					<div className='relative'>
 						<FiSearch className='pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-foreground/45' />
 						<input
-							autoFocus
+							ref={searchInputRef}
 							type='search'
 							value={query}
-							onChange={(event) => setQuery(event.target.value)}
+							onChange={(event) => {
+								setQuery(event.target.value);
+								setActiveIndex(0);
+							}}
+							onKeyDown={handleSearchKeyDown}
 							placeholder='Search city or timezone'
 							aria-label='Search timezones'
+							aria-controls={listboxId}
 							className='w-full rounded-md border border-foreground/20 bg-foreground/5 py-1.5 pl-8 pr-2 text-xs outline-none transition-colors focus:border-foreground/50'
 						/>
 					</div>
-					<div
-						role='listbox'
-						aria-label='Timezones'
-						className='mt-2 max-h-48 overflow-y-auto pr-1'>
-						{filtered.map((option) => {
-							const active = option.tz === value;
-							return (
-								<button
-									key={option.tz}
-									type='button'
-									role='option'
-									aria-selected={active}
-									onClick={() => {
-										onChange(option.tz);
-										setOpen(false);
-										setQuery("");
-									}}
-									className={`flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs cursor-pointer transition-colors ${
-										active
-											? "bg-foreground font-semibold text-background"
-											: "hover:bg-foreground/10"
-									}`}>
-									<span className='min-w-0 truncate'>{option.label}</span>
-									<span className='shrink-0 text-[10px] opacity-70'>
-										{option.tz === viewerZone
-											? "your time"
-											: formatDetail(option)}
-									</span>
-								</button>
-							);
-						})}
-						{filtered.length === 0 && (
-							<p className='px-2 py-3 text-xs text-foreground/55'>
-								No timezones match “{query}”.
-							</p>
-						)}
-					</div>
 				</div>
-			)}
+				<div
+					id={listboxId}
+					role='listbox'
+					aria-label='Timezones'
+					className='p-2 pt-1'>
+					{filtered.map((option, idx) => {
+						const active = idx === safeActiveIndex;
+						const selectedOption = option.tz === value;
+						return (
+							<button
+								key={option.tz}
+								type='button'
+								role='option'
+								aria-selected={selectedOption}
+								data-active={active || undefined}
+								ref={active ? activeOptionRef : undefined}
+								onMouseEnter={() => setActiveIndex(idx)}
+								onClick={() => selectZone(option.tz)}
+								className={`flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs cursor-pointer transition-colors ${
+									selectedOption
+										? "bg-foreground font-semibold text-background"
+										: active
+										? "bg-foreground/10"
+										: "hover:bg-foreground/10"
+								}`}>
+								<span className='min-w-0 truncate'>{option.label}</span>
+								<span className='shrink-0 text-[10px] opacity-70'>
+									{option.tz === viewerZone
+										? "your time"
+										: formatDetail(option)}
+								</span>
+							</button>
+						);
+					})}
+					{filtered.length === 0 && (
+						<p className='px-2 py-3 text-xs text-foreground/55'>
+							No timezones match “{query}”.
+						</p>
+					)}
+				</div>
+			</FloatingMenu>
 		</div>
 	);
 };
