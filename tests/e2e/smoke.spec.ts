@@ -556,16 +556,18 @@ test.describe("OrbitDesk smoke", () => {
 		const londonCard = page.locator('[data-city-card="Europe/London"]');
 		await expect(londonCard).toHaveAttribute("data-pinned", "true");
 
-		// Simulate offline work: unpinning queues one city outbox operation.
+		// Simulate offline work: the existing offline pill owns connectivity,
+		// while the sync chip reports only pending operations.
 		await page.context().setOffline(true);
-		await expect(chip).toHaveAttribute("aria-label", /Offline/);
+		await expect(
+			page.getByText("Offline", { exact: true }).filter({ visible: true })
+		).toBeVisible();
 		await page.getByRole("button", { name: "Unpin London from Home" }).click();
 		await expect(londonCard).toHaveAttribute("data-pinned", "false");
-		await expect(chip).toHaveAttribute(
-			"aria-label",
-			"Sync status: Offline · 1 pending"
-		);
+		await expect(chip).toHaveAttribute("aria-label", "Sync status: 1 pending");
 
+		// Mobile: the portaled popover must paint above the music widget.
+		await page.setViewportSize({ width: 390, height: 844 });
 		await chip.click();
 		const popover = page.getByRole("dialog", {
 			name: "Sync status details",
@@ -580,8 +582,18 @@ test.describe("OrbitDesk smoke", () => {
 		await expect(
 			popover.getByRole("button", { name: "Sync now" })
 		).toHaveCount(0);
+		const popoverOnTop = await popover.evaluate((element) => {
+			const rect = element.getBoundingClientRect();
+			const topNode = document.elementFromPoint(
+				rect.left + rect.width / 2,
+				rect.top + 16
+			);
+			return Boolean(topNode && element.contains(topNode));
+		});
+		expect(popoverOnTop).toBe(true);
 		await page.keyboard.press("Escape");
 		await expect(popover).toHaveCount(0);
+		await page.setViewportSize({ width: 1280, height: 720 });
 
 		// Back online: the city outbox auto-flushes and the chip returns to Synced.
 		await page.context().setOffline(false);
@@ -603,6 +615,51 @@ test.describe("OrbitDesk smoke", () => {
 		await page.getByRole("button", { name: "Pin London to Home" }).click();
 		expect((await restore).ok()).toBeTruthy();
 		await expect(londonCard).toHaveAttribute("data-pinned", "true");
+	});
+
+	test("clock and task order stays identical when offline", async ({ page }) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(page.locator("[data-city-card]").first()).toBeVisible();
+		const onlineCities = await page
+			.locator("[data-city-card]")
+			.evaluateAll((elements) =>
+				elements.map((element) => element.getAttribute("data-city-card"))
+			);
+
+		await page.goto("/dashboard/task-manager", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.getByRole("button", { name: /Upcoming/i }).click();
+		const taskCards = page.locator("div.group");
+		await expect(taskCards.first()).toBeVisible();
+		const onlineTasks = await taskCards.locator("h3").allInnerTexts();
+		expect(onlineTasks.length).toBeGreaterThan(0);
+
+		await page.context().setOffline(true);
+		await expect(
+			page.getByText("Offline", { exact: true }).filter({ visible: true })
+		).toBeVisible();
+		await expect
+			.poll(() => taskCards.locator("h3").allInnerTexts())
+			.toEqual(onlineTasks);
+
+		// Client-side navigation works offline and reads cities from IndexedDB.
+		await page.getByRole("link", { name: "World Clock" }).click({
+			force: true,
+		});
+		await page.waitForURL("**/dashboard/world-clock");
+		await expect(page.locator("[data-city-card]").first()).toBeVisible();
+		const offlineCities = await page
+			.locator("[data-city-card]")
+			.evaluateAll((elements) =>
+				elements.map((element) => element.getAttribute("data-city-card"))
+			);
+		expect(offlineCities).toEqual(onlineCities);
+
+		await page.context().setOffline(false);
 	});
 });
 

@@ -37,7 +37,7 @@ OrbitDesk is a cross-border work dashboard for people who live across time zones
 - **Command palette** - press `Ctrl/⌘+K` (or click **Search** in the dashboard header) to jump between pages, find tasks by title/description/client/project and open their details, start Focus mode, or toggle the theme. Full keyboard navigation (`↑` `↓` `Enter` `Esc`), grouped results, and combobox/listbox accessibility; closing the palette with `Esc` does not also unpin the sidebar.
 - **Multi-currency finance tracker** - Each transaction keeps its own original currency; totals, charts and rows convert into your chosen display currency with cached live rates and a visible "rates as of" timestamp. Missing rates are named rather than silently mislabelled. A **Monthly insights** card summarises net cash flow, savings rate, top spending category and largest expense for the selected month, matching the summary totals and respecting the balance-hide toggle.
 - **Portable data export** - "Export my data (.zip)" in the command palette bundles `profile.json`, `preferences.json`, `tasks.json`, `transactions.json`, `cities.json` and `tasks.ics` into a valid ZIP using a dependency-free TypeScript archive writer.
-- **Offline outbox + sync-status chip** - Tasks, finance transactions and cities each use an ordered, user-scoped IndexedDB outbox (auto-increment keys; later operations for an entity wait when an earlier one fails). A header chip aggregates them into one status: `Synced`, `N pending`, `Syncing…` or `Offline · N pending`, with a popover showing per-area counts, oldest change and a manual **Sync now** action; queue changes broadcast an event so the chip updates immediately, and offline work flushes automatically when connectivity returns.
+- **Offline outbox + sync-status chip** - Tasks, finance transactions and cities each use an ordered, user-scoped IndexedDB outbox (auto-increment keys; later operations for an entity wait when an earlier one fails). A header chip aggregates them into one sync status: `Synced`, `N pending` or `Syncing…` with a portaled popover showing per-area counts, oldest change and a manual **Sync now** action; the existing Offline/Back Online pill stays the single connectivity indicator. Queue changes broadcast an event so the chip updates immediately, and offline work flushes automatically when connectivity returns. Online/offline ordering is normalized per area (cities by `created_at`, tasks by due deadline descending, transactions chronologically) so cards never reshuffle when the connection drops.
 - **Notification preferences** - a command palette action opens a modal showing browser push status, a push enable/disable switch (single explicit permission flow; turning it off unsubscribes this browser and removes its subscription) and reminder lead-time presets (At due time, 5, 15, 30 min, 1 hour). Preferences persist in `notification_preferences` (owner-only RLS), cache for offline viewing, and the push scheduler honours `push_enabled` + `lead_minutes`.
 - **Fiat & crypto converter** — Live fiat conversion (exchangerate-api), real ECB historical daily rates via Frankfurter, and CoinGecko crypto prices/history with caching and retry/backoff.
 - **Offline-first PWA** — Installable, service-worker precache, offline fallback, IndexedDB caches per domain, ordered sync outboxes with automatic retry, and error-boundary protection.
@@ -87,7 +87,7 @@ flowchart LR
 - **Zod** — form validation
 - **Recharts** — finance & crypto charts
 - **vite-plugin-pwa + Workbox** — service worker, precache, runtime caching, push notifications
-- **Vitest** — 107 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox summaries, currency and clock rendering
+- **Vitest** — 112 unit tests across timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox summaries, ordering, currency and clock rendering
 - **GitHub Actions** — lint, typecheck, unit tests, production build
 
 ## 🧠 Engineering notes
@@ -190,9 +190,9 @@ npm run preview   # serve the production build
 | `npm run build` | `tsc -b` + production bundle |
 | `npm run lint` | ESLint (0 errors, 0 warnings) |
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` |
-| `npm test` | Vitest unit suite (107 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox, currency, ClockTime) |
+| `npm test` | Vitest unit suite (112 tests: timezone, overlap/meeting planner, rates, city pinning, dates, tasks, iCalendar, finance insights, ZIP export, notification preferences, outbox, ordering, currency, ClockTime) |
 | `npm run test:watch` | Vitest watch mode |
-| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (12 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
+| `npm run test:e2e` | Playwright smoke suite against `npm run preview` + the seeded demo account (13 tests: auth guard, one-click demo, focus mode, responsive currency/tablet header, meeting planner, pinning cities, task timezones + .ics export, command palette, notification preferences, offline outbox + sync chip, offline ordering, fixed-slot clock stability, sidebar overlay/pin). Uses installed Google Chrome by default; override with `PLAYWRIGHT_CHANNEL=msedge`, or `PLAYWRIGHT_CHANNEL=chromium` after `npx playwright install chromium`. |
 | `npm run preview` | Preview built app |
 
 CI (`.github/workflows/ci.yml`) runs install → lint → typecheck → unit tests → build on every PR and push to `main`. An opt-in `e2e` job runs the Playwright suite when the repository variable `E2E_ENABLED=true` and the `VITE_SUPABASE_*` secrets are configured.
@@ -205,7 +205,7 @@ src/
   components/     UI, modals, Dashboard widgets, ErrorBoundary, ui primitives
   context/        Auth, Theme, WorldClock, Currency, Crypto, Finance, TaskManager, MusicPlayer
   screens/        Landing, Login, SignUp, Dashboard pages, Offline, NotFound
-  utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, notificationPreferences.ts, outbox.ts, outboxEvents.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
+  utils/          timezone.ts, overlap.ts, rates.ts, cityPins.ts, cityOrder.ts, tasks.ts, ics.ts, financeInsights.ts, zip.ts, dataExport.ts, notificationPreferences.ts, outbox.ts, outboxEvents.ts, currency.ts, indexedDb/*, supabase/*, pushNotifications.ts
 supabase/
   functions/send-push-notifications/   Edge Function (v14)
   migrations/                          versioned SQL migrations

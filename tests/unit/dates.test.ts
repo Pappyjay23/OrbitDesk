@@ -104,6 +104,25 @@ describe("sortTransactions", () => {
 			"later",
 		]);
 	});
+
+	it("tie-breaks identical timestamps by id deterministically", () => {
+		const first = tx({
+			id: "b-entry",
+			date: "21st December 2026",
+			time: "9:00 AM",
+		});
+		const second = tx({
+			id: "a-entry",
+			date: "21st December 2026",
+			time: "9:00 AM",
+		});
+		expect(
+			sortTransactions([first, second]).map((transaction) => transaction.id)
+		).toEqual(["a-entry", "b-entry"]);
+		expect(
+			sortTransactions([second, first]).map((transaction) => transaction.id)
+		).toEqual(["a-entry", "b-entry"]);
+	});
 });
 
 describe("generateSmartYearOptions", () => {

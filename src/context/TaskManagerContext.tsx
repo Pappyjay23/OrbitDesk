@@ -21,6 +21,7 @@ import {
 	updateTaskInSupabase,
 } from "@/utils/supabase/supabaseService";
 import { toast } from "sonner";
+import { sortTasksForDisplay } from "@/utils/tasks";
 
 export type Task = {
 	id: string;
@@ -102,7 +103,7 @@ export const TaskManagerProvider = ({
 
 	const handleAddTask = useCallback(
 		async (task: Task) => {
-			setTasks((prev) => [...prev, task]);
+			setTasks((prev) => sortTasksForDisplay([...prev, task]));
 			try {
 				await saveTaskToIndexedDB(task);
 			} catch (cacheError) {
@@ -145,7 +146,9 @@ export const TaskManagerProvider = ({
 
 	const handleEditTask = useCallback(
 		async (task: Task) => {
-			setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+			setTasks((prev) =>
+				sortTasksForDisplay(prev.map((t) => (t.id === task.id ? task : t)))
+			);
 			try {
 				await updateTaskInIndexedDB(task);
 			} catch (cacheError) {
@@ -313,7 +316,7 @@ export const TaskManagerProvider = ({
 			savedTasks = await getTasksFromIndexedDB();
 		}
 
-		setTasks(savedTasks);
+		setTasks(sortTasksForDisplay(savedTasks));
 	}, [isOnline, user, processTaskSyncQueue]);
 
 	useEffect(() => {

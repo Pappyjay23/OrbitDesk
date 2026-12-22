@@ -65,6 +65,8 @@ export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 			timezone: d.timezone as string,
 			active: false,
 			pinned: Boolean(d.pinned),
+			createdAt:
+				typeof d.created_at === "string" ? d.created_at : undefined,
 		}));
 };
 

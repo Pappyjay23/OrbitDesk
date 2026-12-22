@@ -113,6 +113,20 @@ export const getTaskDeadlineTime = (task: TaskDeadlineFields): number | null => 
 	return Number.isNaN(ms) ? null : ms;
 };
 
+export const sortTasksForDisplay = (tasks: Task[]): Task[] =>
+	[...tasks].sort((a, b) => {
+		const aTime = a.dueAt ? Date.parse(a.dueAt) : NaN;
+		const bTime = b.dueAt ? Date.parse(b.dueAt) : NaN;
+		const aValid = Number.isFinite(aTime);
+		const bValid = Number.isFinite(bTime);
+
+		if (!aValid && !bValid) return a.id.localeCompare(b.id);
+		if (!aValid) return 1; // deadlines missing/invalid last, like SQL NULLS LAST
+		if (!bValid) return -1;
+		if (bTime !== aTime) return bTime - aTime; // match server: due_at DESC
+		return a.id.localeCompare(b.id);
+	});
+
 export type ViewerTaskDeadline = {
 	hasDeadline: boolean;
 	dueAt: string | null;

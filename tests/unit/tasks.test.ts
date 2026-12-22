@@ -7,6 +7,7 @@ import {
 	getTaskDeadlineTime,
 	getViewerDayKey,
 	resolveTaskDeadline,
+	sortTasksForDisplay,
 } from "@/utils/tasks";
 
 describe("resolveTaskDeadline", () => {
@@ -131,6 +132,36 @@ describe("getTaskDeadlineTime — reminders compare true UTC instants", () => {
 				dueTimezone: "Africa/Lagos",
 			})
 		).toBe(expected);
+	});
+});
+
+describe("sortTasksForDisplay", () => {
+	const base = {
+		title: "Task",
+		date: "22nd December 2026",
+		time: "9:00 AM",
+		dueTimezone: "UTC",
+		priority: "Medium" as const,
+		category: "Work" as const,
+		isCompleted: false,
+		hasReminder: false,
+	};
+
+	it("orders by dueAt descending, puts missing deadlines last and tie-breaks by id", () => {
+		const sorted = sortTasksForDisplay([
+			{ ...base, id: "no-date" },
+			{ ...base, id: "b", dueAt: "2026-12-22T10:00:00.000Z" },
+			{ ...base, id: "a", dueAt: "2026-12-22T10:00:00.000Z" },
+			{ ...base, id: "later", dueAt: "2026-12-25T10:00:00.000Z" },
+			{ ...base, id: "earlier", dueAt: "2026-12-21T10:00:00.000Z" },
+		]);
+		expect(sorted.map((task) => task.id)).toEqual([
+			"later",
+			"a",
+			"b",
+			"earlier",
+			"no-date",
+		]);
 	});
 });
 

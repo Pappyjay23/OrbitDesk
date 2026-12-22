@@ -29,6 +29,7 @@ import {
 } from "@/utils/supabase/supabaseService";
 import { toast } from "sonner";
 import { convertCurrencyAmount } from "@/utils/currency";
+import { sortTransactions } from "@/utils";
 
 export type SelectedDropdownOption = {
 	incomeMonth: string;
@@ -253,7 +254,7 @@ export const FinanceProvider = ({
 				...transaction,
 				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
 			};
-			setTransactions((prev) => [...prev, record]);
+			setTransactions((prev) => sortTransactions([...prev, record]));
 			try {
 				await saveTransactionToIndexedDB(record);
 			} catch (cacheError) {
@@ -290,7 +291,7 @@ export const FinanceProvider = ({
 				currency: (transaction.currency || globalFinanceCurrency).toUpperCase(),
 			};
 			setTransactions((prev) =>
-				prev.map((t) => (t.id === record.id ? record : t))
+				sortTransactions(prev.map((t) => (t.id === record.id ? record : t)))
 			);
 			try {
 				await updateTransactionInIndexedDB(record);
@@ -420,24 +421,30 @@ export const FinanceProvider = ({
 		let savedTransactions: TransactionType[] = [];
 		if (isOnline && user) {
 			try {
-				savedTransactions = await fetchUserTransactionsFromSupabase(user);
+				savedTransactions = sortTransactions(
+					await fetchUserTransactionsFromSupabase(user)
+				);
 				await saveTransactionsToIndexedDB(savedTransactions);
 			} catch (fetchError) {
 				console.error(
 					"Failed to fetch transactions from Supabase, using local cache:",
 					fetchError
 				);
-				savedTransactions = await getTransactionsFromIndexedDB();
+				savedTransactions = sortTransactions(
+					await getTransactionsFromIndexedDB()
+				);
 				// Stable id so StrictMode/session refreshes collapse into one toast.
 				toast.error("Couldn't refresh transactions — showing your saved copy.", {
 					id: "transactions-refresh-error",
 				});
 			}
 		} else {
-			savedTransactions = await getTransactionsFromIndexedDB();
+			savedTransactions = sortTransactions(
+				await getTransactionsFromIndexedDB()
+			);
 		}
 
-		setTransactions(savedTransactions);
+		setTransactions(sortTransactions(savedTransactions));
 	}, [isOnline, user, processSyncQueue]);
 
 	useEffect(() => {

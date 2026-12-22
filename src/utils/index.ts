@@ -264,7 +264,10 @@ export const sortTransactions = (transactions: TransactionType[]) => {
 	return [...transactions].sort((a, b) => {
 		const dateA = parseTransactionDate(a.date, a.time);
 		const dateB = parseTransactionDate(b.date, b.time);
-		return dateB.getTime() - dateA.getTime(); // newest → oldest
+		const diff = dateB.getTime() - dateA.getTime(); // newest → oldest
+		if (Number.isFinite(diff) && diff !== 0) return diff;
+		// Stable tie-break so online/offline order and exports are deterministic.
+		return a.id.localeCompare(b.id);
 	});
 };
 

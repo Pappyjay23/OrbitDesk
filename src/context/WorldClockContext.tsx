@@ -19,6 +19,7 @@ import {
 	MAX_PINNED_CITIES,
 	toggleCityPin,
 } from "@/utils/cityPins";
+import { sortClockCities } from "@/utils/cityOrder";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { UserAuth } from "@/context/AuthContext";
 import { supabase } from "@/utils/supabase/supabaseClient";
@@ -36,6 +37,8 @@ export type ClockCity = {
 	timezone: string;
 	active: boolean;
 	pinned: boolean;
+	/** Server created_at timestamp, persisted so offline ordering matches online */
+	createdAt?: string;
 };
 
 /** View model: persisted city + display values derived from the current tick. */
@@ -159,6 +162,8 @@ export const WorldClockProvider = ({
 				savedCities = await getCitiesFromIndexedDB();
 			}
 
+			savedCities = sortClockCities(savedCities);
+
 			// 3. The user's current zone is always the reference city
 			const home = getHomeCity();
 			const seen = new Set<string>([home.timezone]);
@@ -174,6 +179,7 @@ export const WorldClockProvider = ({
 					timezone,
 					active: false,
 					pinned: Boolean(saved.pinned),
+					createdAt: saved.createdAt,
 				});
 			}
 
@@ -267,6 +273,7 @@ export const WorldClockProvider = ({
 				timezone,
 				active: false,
 				pinned: canPinMoreCities(cities),
+				createdAt: new Date().toISOString(),
 			};
 
 			try {
