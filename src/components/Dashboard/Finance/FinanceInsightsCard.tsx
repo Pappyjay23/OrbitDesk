@@ -67,7 +67,7 @@ const FinanceInsightsCard = ({
 						<h2 className='text-base font-bold leading-tight md:text-lg'>
 							Monthly insights
 						</h2>
-						<p className='text-xs text-foreground/60'>
+						<p className='text-xs text-foreground/60 mt-1'>
 							{month} {year} · {insights.transactionCount}{" "}
 							{insights.transactionCount === 1 ? "transaction" : "transactions"}
 							{ratesLoading ? " · updating rates…" : ""}
