@@ -11,7 +11,11 @@ import {
 	parseReadableDateToInput,
 } from "@/utils";
 import { currencySymbols } from "@/utils/constants";
-import { formatMoney, formatRateTimestamp } from "@/utils/currency";
+import {
+	formatMoney,
+	formatRateTimestamp,
+	normalizeTransactionCurrency,
+} from "@/utils/currency";
 import { LoaderIcon } from "@/vectors/loader";
 import { useEffect, useState } from "react";
 import { IoClose } from "react-icons/io5";
@@ -189,9 +193,7 @@ const AddFinanceModal = ({
 		}
 
 		if (isOpen && transactionToUpdate && isUpdateTransaction) {
-			setCurrency(
-				(transactionToUpdate.currency || globalFinanceCurrency).toUpperCase()
-			);
+			setCurrency(normalizeTransactionCurrency(transactionToUpdate.currency));
 			setFormDetails({
 				id: transactionToUpdate?.id || "",
 				date: parseReadableDateToInput(transactionToUpdate?.date) || "",

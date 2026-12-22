@@ -1,4 +1,5 @@
 import type { TransactionType } from "@/context/FinanceContext";
+import { normalizeTransactionCurrency } from "@/utils/currency";
 import { notifyOutboxChanged } from "@/utils/outboxEvents";
 import { openDB } from "idb";
 
@@ -66,7 +67,12 @@ export const getTransactionsFromIndexedDB = async (): Promise<
 > => {
 	await ensureDBReady();
 	const db = await initDB();
-	return (await db.getAll(TRANSACTIONS_STORE)) || [];
+	const rows =
+		((await db.getAll(TRANSACTIONS_STORE)) as TransactionType[]) || [];
+	return rows.map((transaction) => ({
+		...transaction,
+		currency: normalizeTransactionCurrency(transaction.currency),
+	}));
 };
 
 export const saveTransactionToIndexedDB = async (
@@ -74,7 +80,10 @@ export const saveTransactionToIndexedDB = async (
 ) => {
 	await ensureDBReady();
 	const db = await initDB();
-	await db.put(TRANSACTIONS_STORE, transaction);
+	await db.put(TRANSACTIONS_STORE, {
+		...transaction,
+		currency: normalizeTransactionCurrency(transaction.currency),
+	});
 };
 
 // Replace the local cache with the authoritative server list (even if empty).
@@ -88,7 +97,10 @@ export const saveTransactionsToIndexedDB = async (
 
 	await store.clear();
 	for (const transaction of transactions) {
-		store.put(transaction);
+		store.put({
+			...transaction,
+			currency: normalizeTransactionCurrency(transaction.currency),
+		});
 	}
 	await tx.done;
 };
@@ -98,7 +110,10 @@ export const updateTransactionInIndexedDB = async (
 ) => {
 	await ensureDBReady();
 	const db = await initDB();
-	await db.put(TRANSACTIONS_STORE, transaction);
+	await db.put(TRANSACTIONS_STORE, {
+		...transaction,
+		currency: normalizeTransactionCurrency(transaction.currency),
+	});
 };
 
 export const deleteTransactionFromIndexedDB = async (

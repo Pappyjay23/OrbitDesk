@@ -5,6 +5,8 @@ import {
 	formatMoney,
 	formatRateTimestamp,
 	getExchangeRate,
+	LEGACY_TRANSACTION_CURRENCY,
+	normalizeTransactionCurrency,
 } from "@/utils/currency";
 
 // USD-based table: 1 USD = rates[code] units of code.
@@ -137,6 +139,34 @@ describe("convertCurrencyAmount", () => {
 				usdRates
 			)
 		).toBeNull();
+	});
+});
+
+describe("normalizeTransactionCurrency", () => {
+	it("defaults missing or blank currencies to the legacy NGN assumption", () => {
+		expect(LEGACY_TRANSACTION_CURRENCY).toBe("NGN");
+		expect(normalizeTransactionCurrency(null)).toBe("NGN");
+		expect(normalizeTransactionCurrency(undefined)).toBe("NGN");
+		expect(normalizeTransactionCurrency("")).toBe("NGN");
+		expect(normalizeTransactionCurrency("   ")).toBe("NGN");
+	});
+
+	it("trims and uppercases valid currency codes", () => {
+		expect(normalizeTransactionCurrency("usd")).toBe("USD");
+		expect(normalizeTransactionCurrency(" eur ")).toBe("EUR");
+		expect(normalizeTransactionCurrency("NGN")).toBe("NGN");
+	});
+
+	it("converts a legacy row as NGN instead of treating it as the display currency", () => {
+		const legacyRow = { amount: 300000, currency: undefined };
+		const converted = convertCurrencyAmount(
+			legacyRow.amount,
+			normalizeTransactionCurrency(legacyRow.currency),
+			"USD",
+			usdRates
+		);
+		expect(converted).toBeCloseTo(300000 / 1387.06, 6);
+		expect(converted).not.toBe(legacyRow.amount);
 	});
 });
 
