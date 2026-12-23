@@ -228,6 +228,84 @@ test.describe("OrbitDesk smoke", () => {
 		await expect(page.getByText("Add Transaction")).toBeVisible();
 	});
 
+	test("deleting a finance transaction removes it and syncs to Supabase", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+		await page.goto("/dashboard/finance/expense", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(
+			page.getByRole("heading", { name: "Expense Overview" })
+		).toBeVisible();
+
+		const localDate = await page.evaluate(() => {
+			const now = new Date();
+			const month = String(now.getMonth() + 1).padStart(2, "0");
+			const day = String(now.getDate()).padStart(2, "0");
+			return `${now.getFullYear()}-${month}-${day}`;
+		});
+		const description = `Finance delete e2e ${Date.now()}`;
+
+		await page.getByRole("button", { name: "Add Expense" }).click();
+		await expect(page.getByText("Add Transaction")).toBeVisible();
+		await page.locator("#date").fill(localDate);
+		await page.locator("#description").fill(description);
+		await page.locator("#amount").fill("123");
+
+		await page.getByRole("button", { name: /^Select Category$/ }).click();
+		const menu = page.locator("body > [data-floating-menu]");
+		await expect(menu).toBeVisible();
+		await menu.getByRole("option", { name: "Food" }).click();
+		await expect(page.getByRole("button", { name: "Food" })).toBeVisible();
+
+		await page
+			.getByRole("button", { name: /^Select Transaction Type$/ })
+			.click();
+		await expect(menu).toBeVisible();
+		await menu.getByRole("option", { name: "Expense" }).click();
+
+		const create = page.waitForResponse(
+			(response) =>
+				response.url().includes("/rest/v1/transactions") &&
+				response.request().method() === "POST"
+		);
+		await page.getByRole("button", { name: "Submit", exact: true }).click();
+		expect((await create).ok()).toBeTruthy();
+		await expect(page.getByText("Add Transaction")).toHaveCount(0);
+
+		const transactionText = page.getByText(description, { exact: true });
+		await expect(transactionText).toBeVisible();
+
+		await page.getByLabel(`Delete ${description}`).click();
+		await expect(
+			page.getByRole("heading", { name: "Delete Transaction" })
+		).toBeVisible();
+		const deletion = page.waitForResponse(
+			(response) =>
+				response.url().includes("/rest/v1/transactions") &&
+				response.request().method() === "DELETE"
+		);
+		await page.getByRole("button", { name: "Yes, Delete" }).click();
+		expect((await deletion).ok()).toBeTruthy();
+
+		await expect(
+			page.getByRole("heading", { name: "Delete Transaction" })
+		).toHaveCount(0);
+		await expect(transactionText).toHaveCount(0);
+		const chip = page.getByRole("button", { name: /Sync status:/ });
+		await expect(chip).toHaveAttribute("aria-label", "Sync status: Synced", {
+			timeout: 5000,
+		});
+		await expect(
+			page.getByText(/retry syncing automatically|Couldn't delete/i)
+		).toHaveCount(0);
+
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(page.getByText(description, { exact: true })).toHaveCount(0);
+	});
+
 	test("timezone search resolves city names like Cincinnati in tasks and World Clock", async ({
 		page,
 	}) => {

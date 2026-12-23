@@ -58,7 +58,6 @@ const FinanceTransactions = ({
 		globalFinanceCurrency,
 		setShowFinanceModal,
 		selectedDropdownOption,
-		transactionToUpdate,
 		setTransactionToUpdate,
 		setIsUpdateTransaction,
 		handleDeleteTransaction,
@@ -88,6 +87,8 @@ const FinanceTransactions = ({
 		useState(false);
 	const [selectedTransaction, setSelectedTransaction] =
 		useState<TransactionTypeWithIcon | null>(null);
+	const [transactionToDelete, setTransactionToDelete] =
+		useState<TransactionType | null>(null);
 
 	const mappedTransactions =
 		transactionType === "income"
@@ -122,11 +123,11 @@ const FinanceTransactions = ({
 				)}
 			</div>
 			<div className='mt-2 text-sm flex flex-col gap-3 max-h-[300px] overflow-y-auto'>
-				{mappedTransactions.map((transaction, idx) => {
+				{mappedTransactions.map((transaction) => {
 					const display = getDisplayAmount(transaction);
 					return (
 					<div
-						key={idx}
+						key={transaction.id}
 						onClick={() => {
 							setShowTransactionModal(true);
 							setSelectedTransaction({
@@ -160,6 +161,7 @@ const FinanceTransactions = ({
 							{isStandalone && (
 								<div className='flex gap-2 items-center text-base md:text-xl'>
 									<span
+										aria-label={`Edit ${transaction.description}`}
 										className='p-[6px] rounded-full bg-foreground text-background'
 										onClick={(e) => {
 											e.stopPropagation();
@@ -170,9 +172,10 @@ const FinanceTransactions = ({
 										<MdEdit />
 									</span>
 									<span
+										aria-label={`Delete ${transaction.description}`}
 										onClick={(e) => {
 											e.stopPropagation();
-											setTransactionToUpdate(transaction);
+											setTransactionToDelete(transaction);
 											setShowDeleteTransactionModal(true);
 										}}
 										className='p-[6px] rounded-full bg-foreground text-destructive'>
@@ -226,14 +229,17 @@ const FinanceTransactions = ({
 				}}
 				selectedTransaction={selectedTransaction}
 			/>
-			<DeleteTransactionModal
-				isOpen={showDeleteTransactionModal}
-				onClose={() => {
-					setShowDeleteTransactionModal(false);
-				}}
-				onDeleteTransaction={handleDeleteTransaction}
-				transactionToBeDeleted={transactionToUpdate || ({} as TransactionType)}
-			/>
+			{transactionToDelete && (
+				<DeleteTransactionModal
+					isOpen={showDeleteTransactionModal}
+					onClose={() => {
+						setShowDeleteTransactionModal(false);
+						setTransactionToDelete(null);
+					}}
+					onDeleteTransaction={handleDeleteTransaction}
+					transactionToBeDeleted={transactionToDelete}
+				/>
+			)}
 		</div>
 	);
 };

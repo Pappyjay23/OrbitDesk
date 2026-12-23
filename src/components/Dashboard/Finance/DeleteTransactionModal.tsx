@@ -5,7 +5,7 @@ interface DeleteTransactionModalProps {
 	isOpen: boolean;
 	onClose: () => void;
 	onDeleteTransaction: (transaction: TransactionType) => void | Promise<void>;
-	transactionToBeDeleted: TransactionType;
+	transactionToBeDeleted: TransactionType | null;
 }
 
 const DeleteTransactionModal = ({
@@ -15,6 +15,8 @@ const DeleteTransactionModal = ({
 	transactionToBeDeleted,
 }: DeleteTransactionModalProps) => {
 	if (!isOpen) return null;
+
+	const canDelete = Boolean(transactionToBeDeleted?.id);
 
 	return (
 		<div
@@ -39,11 +41,13 @@ const DeleteTransactionModal = ({
 				</p>
 				<div className='flex justify-center gap-5'>
 					<button
+						disabled={!canDelete}
 						onClick={() => {
+							if (!transactionToBeDeleted?.id) return;
 							void onDeleteTransaction(transactionToBeDeleted);
 							onClose();
 						}}
-						className='flex justify-center items-center bg-foreground text-background px-5 py-2 rounded-[6px] cursor-pointer font-bold active:scale-95 transition-all duration-500 ease-in-out'>
+						className='flex justify-center items-center bg-foreground text-background px-5 py-2 rounded-[6px] cursor-pointer font-bold active:scale-95 transition-all duration-500 ease-in-out disabled:cursor-not-allowed disabled:opacity-50'>
 						Yes, Delete
 					</button>
 					<button
