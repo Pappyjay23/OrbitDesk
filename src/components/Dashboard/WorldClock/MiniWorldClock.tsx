@@ -40,7 +40,9 @@ const MiniWorldClock = () => {
 			</div>
 			{pinnedCities.map((zone) => (
 				<div
-					key={zone.timezone}
+					key={zone.id}
+					data-city-id={zone.id}
+					data-city-label={zone.city}
 					data-city-card={zone.timezone}
 					data-pinned={zone.pinned ? "true" : "false"}
 					className={`p-4 pt-6 border border-foreground/20 border-foreground-20 rounded-lg flex flex-col justify-between gap-4 cursor-default relative w-full md:w-fit md:min-w-[15rem] md:shrink-0 ${

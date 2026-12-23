@@ -1,5 +1,6 @@
 import type { TimeZone } from "@/context/WorldClockContext";
 import { UseTheme } from "@/context/ThemeContext";
+import { getUniquePlacesByTimeZone } from "@/utils/cityPlaces";
 import {
 	formatMinuteLabel,
 	getBestOverlapGroups,
@@ -77,13 +78,22 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 	const emeraldText = isDark ? "text-emerald-300" : "text-emerald-700";
 	const amberText = isDark ? "text-amber-300" : "text-amber-700";
 
-	const zoneKey = timeZones.map((zone) => zone.timezone).join("|");
+	// Lagos and Abeokuta share identical working hours; count each timezone
+	// once in availability, overlap and pairwise calculations.
+	const uniqueTimeZones = useMemo(
+		() => getUniquePlacesByTimeZone(timeZones),
+		[timeZones]
+	);
+	const zoneKey = uniqueTimeZones
+		.map((zone) => zone.timezone)
+		.join("|");
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
 	const cityNames = useMemo(
-		() => new Map(timeZones.map((zone) => [zone.timezone, zone.city])),
-		[timeZones]
+		() =>
+			new Map(uniqueTimeZones.map((zone) => [zone.timezone, zone.city])),
+		[uniqueTimeZones]
 	);
 	const cityFor = (timeZone: string) =>
 		cityNames.get(timeZone) ??
@@ -347,7 +357,7 @@ const MeetingPlanner = ({ timeZones }: { timeZones: TimeZone[] }) => {
 					</div>
 				</div>
 
-				{timeZones.map((zone, index) => {
+				{uniqueTimeZones.map((zone, index) => {
 					const availability = plan.zones[index];
 					if (!availability) return null;
 					const statusContent: TooltipContent = {

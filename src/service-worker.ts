@@ -63,6 +63,20 @@ registerRoute(
 	})
 );
 
+// Lazy city timezone index: cached on first picker open for offline search.
+registerRoute(
+	({ url }) => url.pathname === "/data/city-timezones.json",
+	new CacheFirst({
+		cacheName: "timezone-city-data",
+		plugins: [
+			new ExpirationPlugin({
+				maxEntries: 1,
+				maxAgeSeconds: 30 * 24 * 60 * 60,
+			}),
+		],
+	})
+);
+
 // Cache music audio files - MUST match the cache name used in install
 registerRoute(
 	({ url }) => url.pathname.startsWith("/music/audio/"),

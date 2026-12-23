@@ -1,0 +1,173 @@
+/**
+ * Regenerate the offline timezone search data:
+ *   - public/data/city-timezones.json (lazy-loaded global city index)
+ *   - src/data/countryTimeZones.ts (IANA country -> time zones + population hints)
+ *
+ * Sources:
+ *   - city-timezones@1.3.4 (MIT) — city names, regions, countries, populations, IANA zones
+ *   - IANA tzdb zone1970.tab + zone.tab (public domain) — canonical country/zone mapping
+ *
+ * Usage: node scripts/generate-timezone-index.mjs
+ */
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const CITY_DATA_URL = "https://unpkg.com/city-timezones@1.3.4/data/cityMap.json";
+const ZONE_1970_URL = "https://raw.githubusercontent.com/eggert/tz/main/zone1970.tab";
+const ZONE_TAB_URL = "https://raw.githubusercontent.com/eggert/tz/main/zone.tab";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const fetchText = async (url) => {
+	let lastError = null;
+	for (let attempt = 1; attempt <= 3; attempt += 1) {
+		try {
+			const response = await fetch(url, {
+				headers: { "User-Agent": "OrbitDesk-timezone-index-generator" },
+				signal: AbortSignal.timeout(30_000),
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			return await response.text();
+		} catch (error) {
+			lastError = error;
+			if (attempt < 3) await sleep(750 * attempt);
+		}
+	}
+	throw new Error(`Failed to fetch ${url}: ${lastError?.message ?? lastError}`);
+};
+
+const validZoneCache = new Map();
+const isValidZone = (timeZone) => {
+	if (!timeZone) return false;
+	if (validZoneCache.has(timeZone)) return validZoneCache.get(timeZone);
+	let valid = false;
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date(0));
+		valid = true;
+	} catch {
+		valid = false;
+	}
+	validZoneCache.set(timeZone, valid);
+	return valid;
+};
+
+const parseTab = (text) => {
+	const rows = [];
+	for (const line of text.split(/\r?\n/)) {
+		if (!line || line.startsWith("#")) continue;
+		const [countryList, , timeZone] = line.split("\t");
+		if (!countryList || !isValidZone(timeZone)) continue;
+		for (const rawCode of countryList.split(",")) {
+			const code = rawCode.trim().toUpperCase();
+			if (/^[A-Z]{2}$/.test(code)) rows.push({ code, timeZone });
+		}
+	}
+	return rows;
+};
+
+const main = async () => {
+	const [cityRaw, zone1970Raw, zoneTabRaw] = await Promise.all([
+		fetchText(CITY_DATA_URL),
+		fetchText(ZONE_1970_URL),
+		fetchText(ZONE_TAB_URL),
+	]);
+
+	const rawCities = JSON.parse(cityRaw);
+	if (!Array.isArray(rawCities)) throw new Error("Unexpected city dataset shape");
+
+	const seen = new Set();
+	const cityRows = [];
+	for (const entry of rawCities) {
+		if (!entry || !entry.iso2 || entry.iso2 === "-99") continue;
+		if (!isValidZone(entry.timezone)) continue;
+		const asciiName = String(entry.city_ascii || entry.city || "").trim();
+		const originalName = String(entry.city || "").trim();
+		if (!asciiName) continue;
+		const region = String(entry.province || "").trim();
+		const countryCode = String(entry.iso2).trim().toUpperCase();
+		const timeZone = entry.timezone;
+		const population = Math.max(0, Math.round(Number(entry.pop) || 0));
+		const key = `${asciiName}|${region}|${countryCode}|${timeZone}`.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const row = [asciiName, region, countryCode, timeZone, population];
+		if (originalName && originalName.toLowerCase() !== asciiName.toLowerCase()) {
+			row.push(originalName);
+		}
+		cityRows.push(row);
+	}
+	cityRows.sort(
+		(a, b) =>
+			b[4] - a[4] ||
+			a[0].localeCompare(b[0]) ||
+			a[1].localeCompare(b[1]) ||
+			a[3].localeCompare(b[3])
+	);
+
+	const populationByZone = new Map();
+	for (const row of cityRows) {
+		const timeZone = row[3];
+		populationByZone.set(
+			timeZone,
+			Math.max(populationByZone.get(timeZone) ?? 0, row[4])
+		);
+	}
+
+	const zoneSetByCountry = new Map();
+	for (const { code, timeZone } of [
+		...parseTab(zone1970Raw),
+		...parseTab(zoneTabRaw),
+	]) {
+		if (!zoneSetByCountry.has(code)) zoneSetByCountry.set(code, new Set());
+		zoneSetByCountry.get(code).add(timeZone);
+	}
+
+	const countryZones = {};
+	for (const code of Array.from(zoneSetByCountry.keys()).sort()) {
+		const zones = Array.from(zoneSetByCountry.get(code)).sort(
+			(a, b) =>
+				(populationByZone.get(b) ?? 0) - (populationByZone.get(a) ?? 0) ||
+				a.localeCompare(b)
+		);
+		countryZones[code] = zones.map((timeZone) => [
+			timeZone,
+			populationByZone.get(timeZone) ?? 0,
+		]);
+	}
+
+	const publicDataDir = path.join(root, "public", "data");
+	await mkdir(publicDataDir, { recursive: true });
+	const cityJson = JSON.stringify(cityRows);
+	await writeFile(path.join(publicDataDir, "city-timezones.json"), cityJson);
+
+	const srcDataDir = path.join(root, "src", "data");
+	await mkdir(srcDataDir, { recursive: true });
+	const lines = Object.entries(countryZones).map(
+		([code, zones]) => `\t${code}: ${JSON.stringify(zones)},`
+	);
+	const tsFile = `// Generated by scripts/generate-timezone-index.mjs — do not edit by hand.
+// Source: IANA tzdb zone1970.tab + zone.tab (public domain); population hints
+// come from city-timezones@1.3.4 (MIT).
+export const COUNTRY_TIME_ZONES: Record<
+	string,
+	Array<[timeZone: string, population: number]>
+> = {
+${lines.join("\n")}
+};
+`;
+	await writeFile(path.join(srcDataDir, "countryTimeZones.ts"), tsFile);
+
+	console.log(
+		`wrote public/data/city-timezones.json: ${cityRows.length} cities, ${(cityJson.length / 1024).toFixed(0)} KB raw`
+	);
+	console.log(
+		`wrote src/data/countryTimeZones.ts: ${Object.keys(countryZones).length} countries, ${(tsFile.length / 1024).toFixed(0)} KB raw`
+	);
+};
+
+main().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});

@@ -1,11 +1,13 @@
+import { useTimezoneSearch } from "@/hooks/useTimezoneSearch";
 import {
 	getCityLabel,
-	getTimeZoneList,
 	getViewerTimeZone,
 	getZoneAbbreviation,
 	getZoneInfo,
 } from "@/utils/timezone";
+import type { TimezoneSearchResult } from "@/utils/timezoneSearch";
 import {
+	Fragment,
 	useCallback,
 	useEffect,
 	useId,
@@ -17,27 +19,27 @@ import {
 import { FiChevronDown, FiSearch } from "react-icons/fi";
 import FloatingMenu from "./FloatingMenu";
 
-type ZoneOption = {
-	tz: string;
-	label: string;
-	abbr: string;
-	offsetLabel: string;
-	offsetMinutes: number;
-	searchText: string;
+const formatSelectedZone = (timeZone: string): string => {
+	const tz = timeZone || getViewerTimeZone();
+	const now = new Date();
+	const label = tz === "UTC" ? "UTC" : getCityLabel(tz);
+	const abbr = getZoneAbbreviation(tz, now);
+	const offsetLabel = getZoneInfo(tz, now, tz).offsetLabel;
+	const detail =
+		tz === "UTC"
+			? "UTC"
+			: abbr.toLowerCase() === offsetLabel.toLowerCase()
+			? abbr
+			: `${abbr} · ${offsetLabel}`;
+	return detail.toLowerCase() === label.toLowerCase()
+		? label
+		: `${label} — ${detail}`;
 };
 
-const formatDetail = (option: ZoneOption) =>
-	option.tz === "UTC"
-		? "UTC"
-		: option.abbr === option.offsetLabel
-		? option.abbr
-		: `${option.abbr} · ${option.offsetLabel}`;
-
-const formatOptionLabel = (option: ZoneOption) => {
-	const detail = formatDetail(option);
-	return detail.toLowerCase() === option.label.toLowerCase()
-		? option.label
-		: `${option.label} — ${detail}`;
+const resultGroupLabel = (result: TimezoneSearchResult): string => {
+	if (result.kind === "city") return "Cities & regions";
+	if (result.kind === "country") return "Countries";
+	return "Time zones";
 };
 
 interface TimezoneSelectProps {
@@ -60,48 +62,14 @@ const TimezoneSelect = ({
 	const activeOptionRef = useRef<HTMLButtonElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const listboxId = useId();
-	const viewerZone = useMemo(() => getViewerTimeZone(), []);
-
-	const options = useMemo<ZoneOption[]>(() => {
-		const now = new Date();
-		return getTimeZoneList()
-			.map((tz) => {
-				const labelText = tz === "UTC" ? "UTC" : getCityLabel(tz);
-				const info = getZoneInfo(tz, now, tz);
-				const abbr = getZoneAbbreviation(tz, now);
-				return {
-					tz,
-					label: labelText,
-					abbr,
-					offsetLabel: info.offsetLabel,
-					offsetMinutes: info.offsetMinutes,
-					searchText:
-						`${labelText} ${tz} ${abbr} ${info.offsetLabel}`.toLowerCase(),
-				};
-			})
-			.sort((a, b) => {
-				if (a.tz === viewerZone) return -1;
-				if (b.tz === viewerZone) return 1;
-				if (a.tz === "UTC") return -1;
-				if (b.tz === "UTC") return 1;
-				return (
-					a.offsetMinutes - b.offsetMinutes || a.label.localeCompare(b.label)
-				);
-			});
-	}, [viewerZone]);
-
-	const selected = options.find((option) => option.tz === value);
-
-	const filtered = useMemo(() => {
-		const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-		if (terms.length === 0) return options;
-		return options.filter((option) =>
-			terms.every((term) => option.searchText.includes(term))
-		);
-	}, [options, query]);
+	const { results, cityIndexLoading, cityIndexError } = useTimezoneSearch(
+		query,
+		open
+	);
+	const selectedLabel = useMemo(() => formatSelectedZone(value), [value]);
 	const safeActiveIndex = Math.min(
 		activeIndex,
-		Math.max(filtered.length - 1, 0)
+		Math.max(results.length - 1, 0)
 	);
 
 	const closeMenu = useCallback(() => {
@@ -115,8 +83,8 @@ const TimezoneSelect = ({
 		activeOptionRef.current?.scrollIntoView({ block: "nearest" });
 	}, [activeIndex, open]);
 
-	const selectZone = (timeZone: string) => {
-		onChange(timeZone);
+	const selectResult = (result: TimezoneSearchResult) => {
+		onChange(result.timeZone);
 		closeMenu();
 		document.getElementById(id)?.focus({ preventScroll: true });
 	};
@@ -126,9 +94,8 @@ const TimezoneSelect = ({
 			closeMenu();
 			return;
 		}
-		const selectedIndex = options.findIndex((option) => option.tz === value);
 		setQuery("");
-		setActiveIndex(Math.max(selectedIndex, 0));
+		setActiveIndex(0);
 		setOpen(true);
 	};
 
@@ -136,11 +103,8 @@ const TimezoneSelect = ({
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
 			if (!open) {
-				const selectedIndex = options.findIndex(
-					(option) => option.tz === value
-				);
 				setQuery("");
-				setActiveIndex(Math.max(selectedIndex, 0));
+				setActiveIndex(0);
 				setOpen(true);
 			}
 		}
@@ -149,20 +113,20 @@ const TimezoneSelect = ({
 	const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "ArrowDown") {
 			event.preventDefault();
-			if (filtered.length > 0) {
-				setActiveIndex((safeActiveIndex + 1) % filtered.length);
+			if (results.length > 0) {
+				setActiveIndex((safeActiveIndex + 1) % results.length);
 			}
 		} else if (event.key === "ArrowUp") {
 			event.preventDefault();
-			if (filtered.length > 0) {
+			if (results.length > 0) {
 				setActiveIndex(
-					(safeActiveIndex - 1 + filtered.length) % filtered.length
+					(safeActiveIndex - 1 + results.length) % results.length
 				);
 			}
 		} else if (event.key === "Enter") {
 			event.preventDefault();
-			const choice = filtered[safeActiveIndex];
-			if (choice) selectZone(choice.tz);
+			const choice = results[safeActiveIndex];
+			if (choice) selectResult(choice);
 		}
 	};
 
@@ -178,9 +142,7 @@ const TimezoneSelect = ({
 				onClick={handleToggle}
 				onKeyDown={handleTriggerKeyDown}
 				className='flex w-full items-center justify-between gap-2 rounded-[4px] border border-foreground/30 bg-background px-3 py-2 text-left text-sm cursor-pointer transition-colors hover:border-foreground/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/40'>
-				<span className='min-w-0 truncate'>
-					{selected ? formatOptionLabel(selected) : value}
-				</span>
+				<span className='min-w-0 truncate'>{selectedLabel}</span>
 				<FiChevronDown
 					className={`shrink-0 text-foreground/60 transition-transform duration-200 ${
 						open ? "rotate-180" : ""
@@ -194,7 +156,7 @@ const TimezoneSelect = ({
 				onClose={closeMenu}
 				align='start'
 				width='anchor'
-				maxHeightCap={280}
+				maxHeightCap={300}
 				initialFocusRef={searchInputRef}>
 				<div className='sticky top-0 z-10 border-b border-foreground/10 bg-background p-2'>
 					<div className='relative'>
@@ -208,50 +170,90 @@ const TimezoneSelect = ({
 								setActiveIndex(0);
 							}}
 							onKeyDown={handleSearchKeyDown}
-							placeholder='Search city or timezone'
+							placeholder='Search city, country, timezone or GMT offset'
 							aria-label='Search timezones'
 							aria-controls={listboxId}
 							className='w-full rounded-md border border-foreground/20 bg-foreground/5 py-1.5 pl-8 pr-2 text-xs outline-none transition-colors focus:border-foreground/50'
 						/>
 					</div>
+					{cityIndexLoading && query.trim() !== "" && (
+						<p className='mt-1.5 px-1 text-[10px] text-foreground/50'>
+							Looking up cities…
+						</p>
+					)}
+					{cityIndexError && query.trim() !== "" && (
+						<p className='mt-1.5 px-1 text-[10px] text-foreground/50'>
+							City lookup unavailable — search a country, time zone or offset.
+						</p>
+					)}
 				</div>
 				<div
 					id={listboxId}
 					role='listbox'
 					aria-label='Timezones'
-					className='p-2 pt-1'>
-					{filtered.map((option, idx) => {
+					className='py-1'>
+					{results.map((result, idx) => {
 						const active = idx === safeActiveIndex;
-						const selectedOption = option.tz === value;
+						const selectedZone = result.timeZone === value;
+						const previous = idx > 0 ? results[idx - 1] : null;
+						const showGroup = !previous || previous.kind !== result.kind;
 						return (
-							<button
-								key={option.tz}
-								type='button'
-								role='option'
-								aria-selected={selectedOption}
-								data-active={active || undefined}
-								ref={active ? activeOptionRef : undefined}
-								onMouseEnter={() => setActiveIndex(idx)}
-								onClick={() => selectZone(option.tz)}
-								className={`flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs cursor-pointer transition-colors ${
-									selectedOption
-										? "bg-foreground font-semibold text-background"
-										: active
-										? "bg-foreground/10"
-										: "hover:bg-foreground/10"
-								}`}>
-								<span className='min-w-0 truncate'>{option.label}</span>
-								<span className='shrink-0 text-[10px] opacity-70'>
-									{option.tz === viewerZone
-										? "your time"
-										: formatDetail(option)}
-								</span>
-							</button>
+							<Fragment
+								key={`${result.kind}-${result.timeZone}-${result.label}-${idx}`}>
+								{showGroup && (
+									<p
+										role='presentation'
+										className='px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-foreground/45'>
+										{resultGroupLabel(result)}
+									</p>
+								)}
+								<button
+									type='button'
+									role='option'
+									aria-selected={selectedZone}
+									data-active={active || undefined}
+									ref={active ? activeOptionRef : undefined}
+									onMouseEnter={() => setActiveIndex(idx)}
+									onClick={() => selectResult(result)}
+									className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors cursor-pointer ${
+										selectedZone
+											? "bg-foreground/10"
+											: active
+											? "bg-foreground/5"
+											: "hover:bg-foreground/5"
+									}`}>
+									<span className='flex w-full items-start justify-between gap-3'>
+										<span className='min-w-0'>
+											<span className='block truncate text-xs font-semibold'>
+												{result.label}
+											</span>
+											{result.detail && (
+												<span className='block truncate text-[10px] text-foreground/60'>
+													{result.detail}
+												</span>
+											)}
+										</span>
+										<span className='shrink-0 text-right text-[10px] text-foreground/60'>
+											<span className='block font-medium text-foreground/80'>
+												{result.localTime} · {result.offsetLabel}
+											</span>
+											<span className='block'>
+												{result.longName} · {result.abbreviation}
+											</span>
+										</span>
+									</span>
+									<span className='block truncate text-[10px] text-foreground/40'>
+										{result.timeZone}
+									</span>
+								</button>
+							</Fragment>
 						);
 					})}
-					{filtered.length === 0 && (
-						<p className='px-2 py-3 text-xs text-foreground/55'>
-							No timezones match “{query}”.
+					{results.length === 0 && (
+						<p className='px-3 py-4 text-xs leading-relaxed text-foreground/55'>
+							{cityIndexLoading
+								? "Looking up cities and time zones…"
+								: `No matches for “${query.trim()}”. Try a city, state/region, country, time zone name (e.g. Eastern Time), abbreviation (EST) or GMT offset (GMT-5).`}
 						</p>
 					)}
 				</div>

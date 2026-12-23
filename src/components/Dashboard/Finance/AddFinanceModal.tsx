@@ -7,8 +7,10 @@ import { UseTheme } from "@/context/ThemeContext";
 import {
 	formatNumberForDisplay,
 	formatReadableDate,
+	getCurrentReadableTime,
 	parseFormattedInput,
 	parseReadableDateToInput,
+	resolveEditedTransactionTime,
 } from "@/utils";
 import { currencySymbols } from "@/utils/constants";
 import {
@@ -96,10 +98,7 @@ const AddFinanceModal = ({
 				...formDetails,
 				id: crypto.randomUUID(),
 				date: formatReadableDate(formDetails.date),
-				time: new Date().toLocaleTimeString("en-US", {
-					hour: "2-digit",
-					minute: "2-digit",
-				}),
+				time: getCurrentReadableTime(),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
 				currency: currency.toUpperCase(),
 				transactionType: formDetails.transactionType.toLowerCase(),
@@ -142,10 +141,11 @@ const AddFinanceModal = ({
 			const updatedTransaction = {
 				...formDetails,
 				date: formatReadableDate(formDetails.date),
-				time: new Date().toLocaleTimeString("en-US", {
-					hour: "2-digit",
-					minute: "2-digit",
-				}),
+				// Keep the transaction's original time so re-dating an entry does
+				// not reorder it by the moment it was edited.
+				time: resolveEditedTransactionTime(
+					formDetails.time || transactionToUpdate?.time
+				),
 				amount: Number(Number(formDetails.amount).toFixed(2)) || 0,
 				// chosen denomination; legacy rows default to the display currency
 				currency: currency.toUpperCase(),

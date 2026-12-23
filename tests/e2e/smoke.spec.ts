@@ -31,6 +31,12 @@ async function enterDemo(page: Page) {
 	await dismissNotificationPrompt(page);
 }
 
+/** A saved place card by label + zone (timezones are no longer unique). */
+const savedCityCard = (page: Page, label: string, timezone: string) =>
+	page.locator(
+		`[data-city-card="${timezone}"][data-city-label="${label}"]:not([data-city-id="current-city"])`
+	);
+
 test.describe("OrbitDesk smoke", () => {
 	test("auth guard redirects logged-out visitors to login", async ({ page }) => {
 		await page.goto("/dashboard");
@@ -222,6 +228,55 @@ test.describe("OrbitDesk smoke", () => {
 		await expect(page.getByText("Add Transaction")).toBeVisible();
 	});
 
+	test("timezone search resolves city names like Cincinnati in tasks and World Clock", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+
+		// Task timezone picker: a city not present in IANA zone IDs maps to its zone.
+		await page.goto("/dashboard/task-manager", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.getByRole("button", { name: /^Add Task$/i }).click();
+		await page.locator("#title").waitFor({ state: "visible" });
+		await page.locator("#task-timezone").click();
+		await expect(page.getByLabel("Search timezones")).toBeFocused();
+		await page.getByLabel("Search timezones").fill("Cincinnati");
+		const cincinnatiOption = page
+			.getByRole("option", { name: /Cincinnati/ })
+			.first();
+		await expect(cincinnatiOption).toBeVisible({ timeout: 10_000 });
+		await expect(cincinnatiOption).toContainText("Ohio");
+		await expect(cincinnatiOption).toContainText("America/New_York");
+		await cincinnatiOption.click();
+		await expect(page.locator("#task-timezone")).toContainText(
+			"New York — EST · GMT-5"
+		);
+		await page.mouse.click(100, 500);
+		await expect(page.locator("#title")).toHaveCount(0);
+
+		// World Clock add-city modal: search the same city and keep display name.
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await page.getByRole("button", { name: /Add another city/i }).click();
+		await expect(
+			page.getByRole("heading", { name: "Add New City" })
+		).toBeVisible();
+		await page.getByLabel("Search cities or timezones").fill("Cincinnati");
+		const cityResult = page
+			.getByRole("button", { name: /Cincinnati/ })
+			.first();
+		await expect(cityResult).toBeVisible({ timeout: 10_000 });
+		await expect(cityResult).toContainText("Ohio, United States");
+		await expect(cityResult).toContainText("America/New_York");
+		// Close without adding so the seeded demo workspace stays unchanged.
+		await page
+			.getByRole("button", { name: "Close add city dialog" })
+			.click();
+		await expect(
+			page.getByRole("heading", { name: "Add New City" })
+		).toHaveCount(0);
+	});
+
 	test("meeting planner surfaces compromise windows, highlighting and pairwise overlaps", async ({
 		page,
 	}) => {
@@ -350,49 +405,51 @@ test.describe("OrbitDesk smoke", () => {
 		await enterDemo(page);
 		await dismissNotificationPrompt(page);
 
-		const homeCard = (tz: string) => page.locator(`[data-city-card="${tz}"]`);
-		await expect(homeCard("America/New_York")).toBeVisible();
-		await expect(homeCard("Europe/London")).toBeVisible();
-		await expect(homeCard("Asia/Tokyo")).toHaveCount(0);
+		const homeCard = (label: string, tz: string) =>
+			savedCityCard(page, label, tz);
+		await expect(homeCard("New York", "America/New_York")).toBeVisible();
+		await expect(homeCard("London", "Europe/London")).toBeVisible();
+		await expect(homeCard("Tokyo", "Asia/Tokyo")).toHaveCount(0);
 		expect(
-			await homeCard("America/New_York").getAttribute("class")
+			await homeCard("New York", "America/New_York").getAttribute("class")
 		).toContain("bg-foreground");
-		expect(await homeCard("Europe/London").getAttribute("class")).toContain(
-			"bg-foreground"
-		);
+		expect(
+			await homeCard("London", "Europe/London").getAttribute("class")
+		).toContain("bg-foreground");
 
 		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
 		await dismissNotificationPrompt(page);
-		const clockCard = (tz: string) => page.locator(`[data-city-card="${tz}"]`);
+		const clockCard = (label: string, tz: string) =>
+			savedCityCard(page, label, tz);
 		const isCityPatch = (response: { url: () => string; request: () => { method: () => string } }) =>
 			response.url().includes("/rest/v1/cities") &&
 			response.request().method() === "PATCH";
 
-		await expect(clockCard("America/New_York")).toHaveAttribute(
+		await expect(clockCard("New York", "America/New_York")).toHaveAttribute(
 			"data-pinned",
 			"true"
 		);
-		await expect(clockCard("Europe/London")).toHaveAttribute(
+		await expect(clockCard("London", "Europe/London")).toHaveAttribute(
 			"data-pinned",
 			"true"
 		);
-		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+		await expect(clockCard("Tokyo", "Asia/Tokyo")).toHaveAttribute(
 			"data-pinned",
 			"false"
 		);
-		expect(await clockCard("Europe/London").getAttribute("class")).toContain(
-			"bg-foreground"
-		);
-		expect(await clockCard("Asia/Tokyo").getAttribute("class")).not.toContain(
-			"bg-foreground"
-		);
+		expect(
+			await clockCard("London", "Europe/London").getAttribute("class")
+		).toContain("bg-foreground");
+		expect(
+			await clockCard("Tokyo", "Asia/Tokyo").getAttribute("class")
+		).not.toContain("bg-foreground");
 
 		// A third pinned city is blocked with a clear message.
 		await page.getByRole("button", { name: "Pin Tokyo to Home" }).click();
 		await expect(
 			page.getByText("You can pin up to 2 cities. Unpin one first.")
 		).toBeVisible();
-		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+		await expect(clockCard("Tokyo", "Asia/Tokyo")).toHaveAttribute(
 			"data-pinned",
 			"false"
 		);
@@ -401,7 +458,7 @@ test.describe("OrbitDesk smoke", () => {
 		const unpinLondon = page.waitForResponse(isCityPatch);
 		await page.getByRole("button", { name: "Unpin London from Home" }).click();
 		expect((await unpinLondon).ok()).toBeTruthy();
-		await expect(clockCard("Europe/London")).toHaveAttribute(
+		await expect(clockCard("London", "Europe/London")).toHaveAttribute(
 			"data-pinned",
 			"false"
 		);
@@ -409,7 +466,7 @@ test.describe("OrbitDesk smoke", () => {
 		const pinTokyo = page.waitForResponse(isCityPatch);
 		await page.getByRole("button", { name: "Pin Tokyo to Home" }).click();
 		expect((await pinTokyo).ok()).toBeTruthy();
-		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+		await expect(clockCard("Tokyo", "Asia/Tokyo")).toHaveAttribute(
 			"data-pinned",
 			"true"
 		);
@@ -417,17 +474,17 @@ test.describe("OrbitDesk smoke", () => {
 		// Home reflects the new pinned set and keeps it after a reload.
 		await page.goto("/dashboard", { waitUntil: "networkidle" });
 		await dismissNotificationPrompt(page);
-		await expect(homeCard("America/New_York")).toBeVisible();
-		await expect(homeCard("Asia/Tokyo")).toBeVisible();
-		await expect(homeCard("Europe/London")).toHaveCount(0);
-		expect(await homeCard("Asia/Tokyo").getAttribute("class")).toContain(
-			"bg-foreground"
-		);
+		await expect(homeCard("New York", "America/New_York")).toBeVisible();
+		await expect(homeCard("Tokyo", "Asia/Tokyo")).toBeVisible();
+		await expect(homeCard("London", "Europe/London")).toHaveCount(0);
+		expect(
+			await homeCard("Tokyo", "Asia/Tokyo").getAttribute("class")
+		).toContain("bg-foreground");
 
 		await page.reload({ waitUntil: "networkidle" });
 		await dismissNotificationPrompt(page);
-		await expect(homeCard("Asia/Tokyo")).toBeVisible();
-		await expect(homeCard("Europe/London")).toHaveCount(0);
+		await expect(homeCard("Tokyo", "Asia/Tokyo")).toBeVisible();
+		await expect(homeCard("London", "Europe/London")).toHaveCount(0);
 
 		await page.setViewportSize({ width: 360, height: 780 });
 		const overflow = await page.evaluate(() => ({
@@ -443,7 +500,7 @@ test.describe("OrbitDesk smoke", () => {
 		const unpinTokyo = page.waitForResponse(isCityPatch);
 		await page.getByRole("button", { name: "Unpin Tokyo from Home" }).click();
 		expect((await unpinTokyo).ok()).toBeTruthy();
-		await expect(clockCard("Asia/Tokyo")).toHaveAttribute(
+		await expect(clockCard("Tokyo", "Asia/Tokyo")).toHaveAttribute(
 			"data-pinned",
 			"false"
 		);
@@ -451,7 +508,7 @@ test.describe("OrbitDesk smoke", () => {
 		const repinLondon = page.waitForResponse(isCityPatch);
 		await page.getByRole("button", { name: "Pin London to Home" }).click();
 		expect((await repinLondon).ok()).toBeTruthy();
-		await expect(clockCard("Europe/London")).toHaveAttribute(
+		await expect(clockCard("London", "Europe/London")).toHaveAttribute(
 			"data-pinned",
 			"true"
 		);
@@ -646,7 +703,7 @@ test.describe("OrbitDesk smoke", () => {
 
 		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
 		await dismissNotificationPrompt(page);
-		const londonCard = page.locator('[data-city-card="Europe/London"]');
+		const londonCard = savedCityCard(page, "London", "Europe/London");
 		await expect(londonCard).toHaveAttribute("data-pinned", "true");
 
 		// Simulate offline work: the existing offline pill owns connectivity,
@@ -753,6 +810,179 @@ test.describe("OrbitDesk smoke", () => {
 		expect(offlineCities).toEqual(onlineCities);
 
 		await page.context().setOffline(false);
+	});
+});
+
+test.describe("multiple places in one timezone", () => {
+	// Keep the detected current city distinct from Lagos so saved places use
+	// clean labels in selectors.
+	test.use({ timezoneId: "America/Chicago" });
+
+	test("saves Lagos and Abeokuta independently, allows custom labels, pins and deletes one", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+
+		const isCityInsert = (response: {
+			url: () => string;
+			request: () => { method: () => string };
+		}) =>
+			response.url().includes("/rest/v1/cities") &&
+			response.request().method() === "POST";
+		const isCityPatch = (response: {
+			url: () => string;
+			request: () => { method: () => string };
+		}) =>
+			response.url().includes("/rest/v1/cities") &&
+			response.request().method() === "PATCH";
+		const isCityDelete = (response: {
+			url: () => string;
+			request: () => { method: () => string };
+		}) =>
+			response.url().includes("/rest/v1/cities") &&
+			response.request().method() === "DELETE";
+
+		const cityCard = (label: string) =>
+			page.locator(
+				`[data-city-id]:not([data-city-id="current-city"])[data-city-label="${label}"]`
+			);
+		const searchInput = page.getByLabel("Search cities or timezones");
+		const openAddCity = async () => {
+			await page.getByRole("button", { name: /Add another city/i }).click();
+			await expect(
+				page.getByRole("heading", { name: "Add New City" })
+			).toBeVisible();
+		};
+		const addCityResult = async (
+			query: string,
+			detail: string,
+			customName?: string
+		) => {
+			await openAddCity();
+			await searchInput.fill(query);
+			if (customName) {
+				await page.getByLabel("Optional city display name").fill(customName);
+			}
+			const option = page
+				.getByRole("button", { name: new RegExp(query, "i") })
+				.filter({ hasText: detail })
+				.first();
+			await expect(option).toBeVisible({ timeout: 10_000 });
+			await expect(option).toBeEnabled();
+			const insert = page.waitForResponse(isCityInsert);
+			await option.click();
+			expect((await insert).ok()).toBeTruthy();
+			return option;
+		};
+		const deleteSavedCity = async (label: string) => {
+			const card = cityCard(label);
+			await expect(card).toBeVisible();
+			await page.getByRole("button", { name: `Remove ${label}` }).click();
+			const removal = page.waitForResponse(isCityDelete);
+			await page.getByRole("button", { name: "Yes, Delete" }).click();
+			expect((await removal).ok()).toBeTruthy();
+			await expect(card).toHaveCount(0);
+		};
+		const setPinned = async (label: string, pinned: boolean) => {
+			const patch = page.waitForResponse(isCityPatch);
+			await page
+				.getByRole("button", {
+					name: pinned
+						? `Pin ${label} to Home`
+						: `Unpin ${label} from Home`,
+				})
+				.click();
+			expect((await patch).ok()).toBeTruthy();
+			await expect(cityCard(label)).toHaveAttribute(
+				"data-pinned",
+				pinned ? "true" : "false"
+			);
+		};
+
+		// Both places exist in the lazy city index and resolve to Africa/Lagos.
+		await addCityResult("Lagos", "Lagos, Nigeria");
+		await expect(cityCard("Lagos")).toBeVisible();
+
+		await openAddCity();
+		await searchInput.fill("Abeokuta");
+		const abeokutaOption = page
+			.getByRole("button", { name: /Abeokuta/ })
+			.filter({ hasText: "Ogun, Nigeria" })
+			.first();
+		await expect(abeokutaOption).toBeVisible({ timeout: 10_000 });
+		await expect(abeokutaOption).toBeEnabled();
+		await expect(abeokutaOption).toContainText("Same zone as Lagos");
+		const abeokutaInsert = page.waitForResponse(isCityInsert);
+		await abeokutaOption.click();
+		expect((await abeokutaInsert).ok()).toBeTruthy();
+
+		await expect(cityCard("Abeokuta")).toBeVisible();
+		await expect(page.locator('[data-city-card="Africa/Lagos"]')).toHaveCount(
+			2
+		);
+
+		// Identical place is blocked; a custom display name makes it distinct.
+		await openAddCity();
+		await searchInput.fill("Lagos");
+		const duplicateLagos = page
+			.getByRole("button", { name: /Lagos/ })
+			.filter({ hasText: "Lagos, Nigeria" })
+			.first();
+		await expect(duplicateLagos).toBeVisible({ timeout: 10_000 });
+		await expect(duplicateLagos).toBeDisabled();
+		await expect(duplicateLagos).toContainText("Added");
+
+		await page
+			.getByLabel("Optional city display name")
+			.fill("Lagos — Office");
+		await expect(duplicateLagos).toBeEnabled();
+		await expect(duplicateLagos).toContainText("Same zone as Lagos");
+		const officeInsert = page.waitForResponse(isCityInsert);
+		await duplicateLagos.click();
+		expect((await officeInsert).ok()).toBeTruthy();
+		await expect(cityCard("Lagos — Office")).toBeVisible();
+		await deleteSavedCity("Lagos — Office");
+
+		// Pins are per saved place: same-zone places pin independently.
+		await setPinned("New York", false);
+		await setPinned("London", false);
+		await setPinned("Lagos", true);
+		await expect(cityCard("Abeokuta")).toHaveAttribute(
+			"data-pinned",
+			"false"
+		);
+		await setPinned("Abeokuta", true);
+		await expect(cityCard("Lagos")).toHaveAttribute("data-pinned", "true");
+
+		await page.goto("/dashboard", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(
+			page.locator('[data-city-card="Africa/Lagos"][data-city-label="Lagos"]')
+		).toBeVisible();
+		await expect(
+			page.locator(
+				'[data-city-card="Africa/Lagos"][data-city-label="Abeokuta"]'
+			)
+		).toBeVisible();
+
+		// Deleting Lagos leaves Abeokuta (same timezone) untouched on the server.
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await deleteSavedCity("Lagos");
+		await expect(cityCard("Abeokuta")).toBeVisible();
+
+		await page.reload({ waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(cityCard("Abeokuta")).toBeVisible();
+		await expect(cityCard("Lagos")).toHaveCount(0);
+
+		// Restore the seeded demo account: remove Abeokuta and re-pin NY + London.
+		await deleteSavedCity("Abeokuta");
+		await setPinned("New York", true);
+		await setPinned("London", true);
 	});
 });
 

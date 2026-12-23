@@ -25,7 +25,7 @@ const WorldClockScreen = () => {
 
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-	const [cityToBeDeleted, setCityToBeDeleted] = useState("");
+	const [cityIdToBeDeleted, setCityIdToBeDeleted] = useState("");
 
 	const {
 		currentRegion,
@@ -126,7 +126,9 @@ const WorldClockScreen = () => {
 			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'>
 				{timeZones.map((zone) => (
 					<div
-						key={zone.timezone}
+						key={zone.id}
+						data-city-id={zone.id}
+						data-city-label={zone.city}
 						data-city-card={zone.timezone}
 						data-pinned={zone.pinned ? "true" : "false"}
 						className={`p-4 pt-6 border border-foreground/25 border-foreground-25 rounded-lg flex flex-col gap-3 cursor-default relative ${
@@ -153,7 +155,7 @@ const WorldClockScreen = () => {
 											? "text-background"
 											: "text-foreground/55 hover:text-foreground"
 									}`}
-									onClick={() => void handleTogglePin(zone.timezone)}>
+									onClick={() => void handleTogglePin(zone.id)}>
 									{zone.pinned ? (
 										<FaThumbtack className='text-base' />
 									) : (
@@ -165,7 +167,7 @@ const WorldClockScreen = () => {
 									className='active:scale-90 transition-all duration-500 ease-in-out cursor-pointer'
 									onClick={() => {
 										setIsDeleteModalOpen(true);
-										setCityToBeDeleted(zone.timezone);
+										setCityIdToBeDeleted(zone.id);
 									}}>
 									<MdDeleteOutline className='cursor-pointer text-red-500' />
 								</button>
@@ -232,13 +234,15 @@ const WorldClockScreen = () => {
 				isOpen={isModalOpen}
 				onClose={() => setIsModalOpen(false)}
 				onAddCity={handleAddCity}
-				existingTimezones={timeZones.map((zone) => zone.timezone)}
+				existingPlaces={timeZones
+					.filter((zone) => !zone.active)
+					.map((zone) => ({ city: zone.city, timezone: zone.timezone }))}
 			/>
 			<DeleteCityModal
 				isOpen={isDeleteModalOpen}
 				onClose={() => setIsDeleteModalOpen(false)}
 				onDeleteCity={handleDeleteCity}
-				cityToBeDeleted={cityToBeDeleted}
+				cityIdToBeDeleted={cityIdToBeDeleted}
 			/>
 		</div>
 	);

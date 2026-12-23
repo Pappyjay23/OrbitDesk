@@ -1,11 +1,11 @@
 export const MAX_PINNED_CITIES = 2;
 
 export type PinnableCity = {
-	timezone: string;
+	id: string;
 	pinned: boolean;
 };
 
-/** Pinned saved cities in their existing order, capped at the Home limit. */
+/** Pinned saved places in their existing order, capped at the Home limit. */
 export const getPinnedCities = <T extends PinnableCity>(cities: T[]): T[] =>
 	cities.filter((city) => city.pinned).slice(0, MAX_PINNED_CITIES);
 
@@ -16,12 +16,12 @@ export type TogglePinResult<T> =
 	| { ok: true; nextPinned: boolean; cities: T[] }
 	| { ok: false; reason: "not-found" | "limit" };
 
-/** Toggle a saved city's pinned flag, enforcing the two-city limit. */
+/** Toggle a saved place's pinned flag by id, enforcing the two-place limit. */
 export const toggleCityPin = <T extends PinnableCity>(
 	cities: T[],
-	timezone: string
+	cityId: string
 ): TogglePinResult<T> => {
-	const target = cities.find((city) => city.timezone === timezone);
+	const target = cities.find((city) => city.id === cityId);
 	if (!target) return { ok: false, reason: "not-found" };
 	if (!target.pinned && !canPinMoreCities(cities)) {
 		return { ok: false, reason: "limit" };
@@ -31,7 +31,7 @@ export const toggleCityPin = <T extends PinnableCity>(
 		ok: true,
 		nextPinned,
 		cities: cities.map((city) =>
-			city.timezone === timezone ? { ...city, pinned: nextPinned } : city
+			city.id === cityId ? { ...city, pinned: nextPinned } : city
 		),
 	};
 };
