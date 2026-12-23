@@ -33,6 +33,10 @@ import {
 	normalizeTransactionCurrency,
 } from "@/utils/currency";
 import { sortTransactions } from "@/utils";
+import {
+	getQueuedTransactionId,
+	normalizeTransactionId,
+} from "@/utils/transactionQueue";
 
 export type SelectedDropdownOption = {
 	incomeMonth: string;
@@ -269,9 +273,25 @@ export const FinanceProvider = ({
 
 	const handleDeleteTransaction = useCallback(
 		async (transaction: TransactionType) => {
-			setTransactions((prev) => prev.filter((t) => t.id !== transaction.id));
+			const transactionId = normalizeTransactionId(
+				(transaction as { id?: unknown } | null | undefined)?.id
+			);
+			if (!transactionId) {
+				console.error(
+					"Cannot delete transaction without a valid id:",
+					transaction
+				);
+				toast.error(
+					"Couldn't delete that transaction. Please refresh and try again."
+				);
+				return;
+			}
+
+			setTransactions((prev) =>
+				prev.filter((t) => t.id !== transactionId)
+			);
 			try {
-				await deleteTransactionFromIndexedDB(transaction.id);
+				await deleteTransactionFromIndexedDB(transactionId);
 			} catch (cacheError) {
 				console.error("Failed to remove cached transaction:", cacheError);
 			}
@@ -279,24 +299,24 @@ export const FinanceProvider = ({
 			if (!user) return;
 
 			if (!isOnline) {
-				await enqueueTransactionOp(user.id, transaction.id, "delete", {
-					id: transaction.id,
+				await enqueueTransactionOp(user.id, transactionId, "delete", {
+					id: transactionId,
 				});
 				return;
 			}
 
 			try {
-				await deleteTransactionFromSupabase(transaction.id, user);
+				await deleteTransactionFromSupabase(transactionId, user);
 			} catch (syncError) {
 				console.error(
 					"Failed to sync transaction deletion — queued for retry:",
 					syncError
 				);
-				await enqueueTransactionOp(user.id, transaction.id, "delete", {
-					id: transaction.id,
+				await enqueueTransactionOp(user.id, transactionId, "delete", {
+					id: transactionId,
 				});
 				toast.error(
-					"Removed on this device — we'll finish syncing when the connection recovers."
+					"Removed from this device — we'll retry syncing automatically."
 				);
 			}
 		},
@@ -314,7 +334,20 @@ export const FinanceProvider = ({
 		for (const op of queue) {
 			if (!isOnline) break;
 			if (op.userId !== user.id) continue; // another account's entries
-			if (blockedTransactions.has(op.transactionId)) continue;
+			const queuedTransactionId = getQueuedTransactionId(op);
+			if (!queuedTransactionId) {
+				// Invalid legacy entries (e.g. an undefined id from the old delete
+				// flow) can never sync; drop them instead of blocking the chip.
+				console.warn(
+					"Dropping malformed transaction outbox operation:",
+					op
+				);
+				if (typeof op.opId === "number") {
+					await removeFromSyncQueue(op.opId);
+				}
+				continue;
+			}
+			if (blockedTransactions.has(queuedTransactionId)) continue;
 
 			let success = false;
 
@@ -323,7 +356,12 @@ export const FinanceProvider = ({
 					const tx = op.payload as TransactionType;
 					const { error } = await supabase
 						.from(op.table)
-						.insert([buildTransactionInsertRow(tx, user.id)]);
+						.insert([
+							buildTransactionInsertRow(
+								{ ...tx, id: queuedTransactionId },
+								user.id
+							),
+						]);
 					if (!error) success = true;
 					else console.error("Sync transaction create error:", error);
 				} else if (op.type === "update") {
@@ -331,16 +369,15 @@ export const FinanceProvider = ({
 					const { error } = await supabase
 						.from(op.table)
 						.update(buildTransactionUpdateRow(tx))
-						.eq("id", tx.id)
+						.eq("id", queuedTransactionId)
 						.eq("user_id", user.id);
 					if (!error) success = true;
 					else console.error("Sync transaction update error:", error);
 				} else if (op.type === "delete") {
-					const payload = op.payload as { id: string };
 					const { error } = await supabase
 						.from(op.table)
 						.delete()
-						.eq("id", payload.id)
+						.eq("id", queuedTransactionId)
 						.eq("user_id", user.id);
 					if (!error) success = true;
 					else console.error("Sync transaction delete error:", error);
@@ -352,7 +389,7 @@ export const FinanceProvider = ({
 			if (success && typeof op.opId === "number") {
 				await removeFromSyncQueue(op.opId);
 			} else {
-				blockedTransactions.add(op.transactionId);
+				blockedTransactions.add(queuedTransactionId);
 				console.warn("Sync failed for transaction operation:", op);
 			}
 		}
