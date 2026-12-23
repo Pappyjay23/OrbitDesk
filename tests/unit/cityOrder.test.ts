@@ -53,4 +53,22 @@ describe("sortClockCities", () => {
 		expect(sorted.map((city) => city.city)).toEqual(["A", "B"]);
 		expect(input.map((city) => city.city)).toEqual(["B", "A"]);
 	});
+
+	it("breaks ties between same-city same-zone places by id", () => {
+		const sorted = sortClockCities([
+			{
+				id: "b",
+				city: "Lagos",
+				timezone: "Africa/Lagos",
+				createdAt: "2026-12-21T10:00:00.000Z",
+			},
+			{
+				id: "a",
+				city: "Lagos",
+				timezone: "Africa/Lagos",
+				createdAt: "2026-12-21T10:00:00.000Z",
+			},
+		]);
+		expect(sorted.map((city) => city.id)).toEqual(["a", "b"]);
+	});
 });

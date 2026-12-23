@@ -1,70 +1,55 @@
-import { getCityLabel, getTimeZoneList, getZoneInfo } from "@/utils/timezone";
-import { useMemo, useState } from "react";
+import { useTimezoneSearch } from "@/hooks/useTimezoneSearch";
+import { isSameSavedPlace, type PlaceLabel } from "@/utils/cityPlaces";
+import type { TimezoneSearchResult } from "@/utils/timezoneSearch";
+import { Fragment, useState } from "react";
 import { IoClose } from "react-icons/io5";
+
+export type AddCitySelection = {
+	timeZone: string;
+	cityLabel?: string;
+};
 
 interface AddCityModalProps {
 	isOpen: boolean;
 	onClose: () => void;
-	onAddCity: (city: string) => void | Promise<void>;
-	existingTimezones?: string[];
+	onAddCity: (selection: AddCitySelection) => void | Promise<void>;
+	existingPlaces?: PlaceLabel[];
 }
 
-type ZoneOption = {
-	timezone: string;
-	label: string;
-	offsetLabel: string;
-	time24h: string;
-	searchText: string;
+const resultGroupLabel = (result: TimezoneSearchResult): string => {
+	if (result.kind === "city") return "Cities & regions";
+	if (result.kind === "country") return "Countries";
+	return "Time zones";
 };
-
-const MAX_RESULTS = 80;
 
 const AddCityModal = ({
 	isOpen,
 	onClose,
 	onAddCity,
-	existingTimezones = [],
+	existingPlaces = [],
 }: AddCityModalProps) => {
 	const [search, setSearch] = useState("");
-
-	// Built locally from Intl.supportedValuesOf — no network request needed.
-	const zoneOptions = useMemo<ZoneOption[]>(() => {
-		const now = new Date();
-		return getTimeZoneList().map((timezone) => {
-			const label = getCityLabel(timezone);
-			const info = getZoneInfo(timezone, now);
-			return {
-				timezone,
-				label,
-				offsetLabel: info.offsetLabel,
-				time24h: info.time24h,
-				searchText: `${label} ${timezone} ${info.offsetLabel}`.toLowerCase(),
-			};
-		});
-	}, []);
-
-	const existingSet = useMemo(
-		() => new Set(existingTimezones),
-		[existingTimezones]
+	const [displayName, setDisplayName] = useState("");
+	const { results, cityIndexLoading, cityIndexError } = useTimezoneSearch(
+		search,
+		isOpen
 	);
 
-	const query = search.trim().toLowerCase();
-
-	const filtered = useMemo(() => {
-		if (!query) return zoneOptions.slice(0, MAX_RESULTS);
-		const terms = query.split(/\s+/);
-		return zoneOptions
-			.filter((option) =>
-				terms.every((term) => option.searchText.includes(term))
-			)
-			.slice(0, MAX_RESULTS);
-	}, [query, zoneOptions]);
+	const query = search.trim();
+	const customLabel = displayName.trim();
 
 	if (!isOpen) return null;
 
 	const close = () => {
 		onClose();
 		setSearch("");
+		setDisplayName("");
+	};
+
+	const handleSelect = (result: TimezoneSearchResult) => {
+		const cityLabel = customLabel || result.cityLabel;
+		void onAddCity({ timeZone: result.timeZone, cityLabel });
+		close();
 	};
 
 	return (
@@ -87,52 +72,116 @@ const AddCityModal = ({
 					type='text'
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
-					placeholder='Search city, timezone, or offset (e.g. London, GMT+1)'
+					placeholder='Search city, state, country, timezone or GMT offset'
+					aria-label='Search cities or timezones'
 					autoFocus
-					className='w-full border border-foreground/30 rounded-xl p-3 text-sm focus:outline-none focus:border-foreground transition-all mb-2'
+					className='w-full border border-foreground/30 rounded-xl p-3 text-sm focus:outline-none focus:border-foreground transition-all'
 				/>
-				<p className='text-[11px] text-foreground/60 mb-3'>
+				<p className='mt-2 text-[11px] text-foreground/60'>
 					{query
-						? `${filtered.length} of ${zoneOptions.length} timezones shown`
-						: `Showing ${Math.min(MAX_RESULTS, zoneOptions.length)} of ${zoneOptions.length} timezones — type to narrow down`}
+						? `${results.length} ${results.length === 1 ? "result" : "results"} — places sharing a time zone can be added separately`
+						: "Popular cities and time zones — search for any city, country or offset"}
 				</p>
+				{cityIndexLoading && query !== "" && (
+					<p className='mt-1 text-[11px] text-foreground/50'>
+						Looking up cities…
+					</p>
+				)}
+				{cityIndexError && query !== "" && (
+					<p className='mt-1 text-[11px] text-foreground/50'>
+						City lookup unavailable — search a country, time zone or offset.
+					</p>
+				)}
+				<label className='mt-3 flex flex-col gap-1'>
+					<span className='text-[11px] font-medium text-foreground/65'>
+						Display name (optional)
+					</span>
+					<input
+						type='text'
+						value={displayName}
+						onChange={(e) => setDisplayName(e.target.value)}
+						placeholder='e.g. Client — Cincinnati'
+						aria-label='Optional city display name'
+						className='w-full border border-foreground/20 bg-foreground/5 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-foreground/50 transition-all'
+					/>
+				</label>
 
-				<div className='max-h-60 overflow-y-auto space-y-2'>
-					{filtered.length > 0 ? (
-						filtered.map((option) => {
-							const alreadyAdded = existingSet.has(option.timezone);
+				<div className='mt-3 max-h-64 overflow-y-auto overscroll-contain space-y-1'>
+					{results.length > 0 ? (
+						results.map((result, idx) => {
+							const effectiveLabel = customLabel || result.cityLabel;
+							const alreadyAdded = existingPlaces.some((place) =>
+								isSameSavedPlace(place, {
+									city: effectiveLabel,
+									timezone: result.timeZone,
+								})
+							);
+							const sameZonePlace = alreadyAdded
+								? undefined
+								: existingPlaces.find(
+										(place) => place.timezone === result.timeZone
+								  );
+							const previous = idx > 0 ? results[idx - 1] : null;
+							const showGroup =
+								!previous || previous.kind !== result.kind;
 							return (
-								<button
-									key={option.timezone}
-									type='button'
-									disabled={alreadyAdded}
-									onClick={() => {
-										void onAddCity(option.timezone);
-										close();
-									}}
-									className={`w-full text-left cursor-pointer border border-foreground/20 rounded-lg p-3 transition-all duration-300 ease-in-out disabled:cursor-not-allowed disabled:opacity-50 ${
-										alreadyAdded
-											? ""
-											: "hover:bg-foreground hover:text-background"
-									}`}>
-									<div className='flex items-center justify-between gap-3'>
-										<span className='font-semibold text-sm'>
-											{option.label}
-										</span>
-										<span className='text-xs opacity-70 shrink-0'>
-											{option.time24h} · {option.offsetLabel}
-										</span>
-									</div>
-									<div className='flex items-center justify-between gap-3 text-[11px] opacity-70'>
-										<span>{option.timezone}</span>
-										{alreadyAdded && <span>Added</span>}
-									</div>
-								</button>
+								<Fragment
+									key={`${result.kind}-${result.timeZone}-${result.label}-${idx}`}>
+									{showGroup && (
+										<p className='px-1 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-foreground/45'>
+											{resultGroupLabel(result)}
+										</p>
+									)}
+									<button
+										type='button'
+										disabled={alreadyAdded}
+										onClick={() => handleSelect(result)}
+										className={`w-full text-left cursor-pointer border border-foreground/20 rounded-lg p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+											alreadyAdded
+												? ""
+												: "hover:bg-foreground hover:text-background"
+										}`}>
+										<div className='flex items-center justify-between gap-3'>
+											<span className='min-w-0'>
+												<span className='block truncate font-semibold text-sm'>
+													{result.label}
+												</span>
+												{result.detail && (
+													<span className='block truncate text-[11px] opacity-70'>
+														{result.detail}
+													</span>
+												)}
+											</span>
+											<span className='text-xs opacity-70 shrink-0 text-right'>
+												<span className='block font-medium'>
+													{result.localTime} · {result.offsetLabel}
+												</span>
+												<span className='block text-[10px]'>
+													{result.longName} · {result.abbreviation}
+												</span>
+											</span>
+										</div>
+										<div className='mt-1 flex items-center justify-between gap-3 text-[10px] opacity-60'>
+											<span className='truncate'>{result.timeZone}</span>
+											{alreadyAdded ? (
+												<span>Added</span>
+											) : sameZonePlace ? (
+												<span className='shrink-0 text-right'>
+													Same zone as {sameZonePlace.city}
+												</span>
+											) : null}
+										</div>
+									</button>
+								</Fragment>
 							);
 						})
 					) : (
-						<p className='text-sm text-center text-foreground/60'>
-							No results found.
+						<p className='px-2 py-4 text-xs text-center leading-relaxed text-foreground/60'>
+							{cityIndexLoading
+								? "Looking up cities and time zones…"
+								: query
+								? `No matches for “${query}”. Try a city, state/region, country, time zone name (e.g. Eastern Time), abbreviation (EST) or GMT offset (GMT-5).`
+								: "No time zones available."}
 						</p>
 					)}
 				</div>

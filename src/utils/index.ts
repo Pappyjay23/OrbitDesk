@@ -196,6 +196,22 @@ export const formatReadableTime = (time24: string): string => {
 	return `${hour}:${minute} ${period}`;
 };
 
+/** Current wall-clock time formatted like stored transaction times ("09:42 PM"). */
+export const getCurrentReadableTime = (date: Date = new Date()): string =>
+	date.toLocaleTimeString("en-US", {
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+
+/**
+ * Editing a transaction must preserve its original time; only fall back to
+ * the current time when an older row has no stored time.
+ */
+export const resolveEditedTransactionTime = (
+	existingTime?: string | null,
+	now: Date = new Date()
+): string => existingTime?.trim() || getCurrentReadableTime(now);
+
 export const parseReadableTimeToInput = (timeStr: string): string => {
 	if (!timeStr) return "";
 

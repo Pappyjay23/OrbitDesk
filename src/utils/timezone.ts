@@ -234,6 +234,58 @@ export const getZoneAbbreviation = (
 	return formatOffsetLabel(getTimeZoneOffsetMinutes(tz, date));
 };
 
+const longNameFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const fallbackLongNameFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Generic long zone name for search/UI, e.g. "Eastern Time" (not
+ * "Eastern Standard Time"/"Eastern Daylight Time"). Falls back to stripping
+ * the seasonal word from the long name or to the abbreviation.
+ */
+export const getTimeZoneLongName = (
+	timeZone: string,
+	date: Date = new Date()
+): string => {
+	const tz = sanitizeTimeZone(timeZone);
+	if (tz === "UTC" || tz === "Etc/UTC" || tz === "Etc/GMT") return "UTC";
+
+	try {
+		let formatter = longNameFormatterCache.get(tz);
+		if (!formatter) {
+			formatter = new Intl.DateTimeFormat("en-US", {
+				timeZone: tz,
+				timeZoneName: "longGeneric",
+			});
+			longNameFormatterCache.set(tz, formatter);
+		}
+		const part = formatter
+			.formatToParts(date)
+			.find((item) => item.type === "timeZoneName")?.value;
+		if (part) return part;
+	} catch {
+		// Fall through to the long-name formatter below.
+	}
+
+	try {
+		let formatter = fallbackLongNameFormatterCache.get(tz);
+		if (!formatter) {
+			formatter = new Intl.DateTimeFormat("en-US", {
+				timeZone: tz,
+				timeZoneName: "long",
+			});
+			fallbackLongNameFormatterCache.set(tz, formatter);
+		}
+		const part = formatter
+			.formatToParts(date)
+			.find((item) => item.type === "timeZoneName")?.value;
+		if (part) return part.replace(/\s+(Standard|Daylight)(?=\s+Time)/i, "");
+	} catch {
+		// Fall through to the abbreviation below.
+	}
+
+	return getZoneAbbreviation(tz, date);
+};
+
 export const formatOffsetLabel = (offsetMinutes: number): string => {
 	if (offsetMinutes === 0) return "GMT+0";
 	const sign = offsetMinutes > 0 ? "+" : "-";

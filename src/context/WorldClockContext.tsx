@@ -20,9 +20,14 @@ import {
 	toggleCityPin,
 } from "@/utils/cityPins";
 import { sortClockCities } from "@/utils/cityOrder";
+import {
+	CURRENT_CITY_ID,
+	findDuplicateSavedPlace,
+	getLegacyCityId,
+	isServerCityId,
+} from "@/utils/cityPlaces";
 import useNetworkStatus from "@/hooks/useNetworkStatus";
 import { UserAuth } from "@/context/AuthContext";
-import { supabase } from "@/utils/supabase/supabaseClient";
 import { toast } from "sonner";
 import {
 	getCityLabel,
@@ -31,8 +36,10 @@ import {
 	sanitizeTimeZone,
 } from "@/utils/timezone";
 
-/** Persisted shape of a city (IndexedDB / Supabase). */
+/** Persisted shape of a saved place (IndexedDB / Supabase). */
 export type ClockCity = {
+	/** Server UUID; current city uses CURRENT_CITY_ID and is never persisted. */
+	id: string;
 	city: string;
 	timezone: string;
 	active: boolean;
@@ -62,9 +69,12 @@ type WorldClockContextType = {
 	isLoading: boolean;
 	error: string | null;
 	loadTimeZones: () => Promise<void>;
-	handleAddCity: (tz: string) => Promise<void>;
-	handleDeleteCity: (timezone: string) => Promise<void>;
-	handleTogglePin: (timezone: string) => Promise<void>;
+	handleAddCity: (selection: {
+		timeZone: string;
+		cityLabel?: string;
+	}) => Promise<void>;
+	handleDeleteCity: (cityId: string) => Promise<void>;
+	handleTogglePin: (cityId: string) => Promise<void>;
 };
 
 const WorldClockContext = createContext<WorldClockContextType | null>(null);
@@ -72,6 +82,7 @@ const WorldClockContext = createContext<WorldClockContextType | null>(null);
 const getHomeCity = (): ClockCity => {
 	const timezone = getViewerTimeZone();
 	return {
+		id: CURRENT_CITY_ID,
 		city: getCityLabel(timezone),
 		timezone,
 		active: true,
@@ -99,47 +110,50 @@ export const WorldClockProvider = ({
 
 		try {
 			// 1. Flush queued city deletions / pin changes in order while online.
-			// If an op for a city fails, later ops for that city wait for the
-			// next flush so delete/pin ordering can't be overtaken.
+			// If an op for a place fails, later ops for that same place wait for
+			// the next flush so delete/pin ordering can't be overtaken. Ops are
+			// keyed by place id, falling back to timezone only for legacy rows.
 			if (isOnline && user) {
 				const queue = await getCitySyncQueue();
-				const blockedCities = new Set<string>();
+				const blockedPlaces = new Set<string>();
 
 				for (const op of queue) {
 					if (op.userId !== user.id) continue; // another account's entries
-					if (blockedCities.has(op.timezone)) continue;
+					const placeKey = op.cityId ?? getLegacyCityId(op.timezone);
+					if (blockedPlaces.has(placeKey)) continue;
 
 					let success = false;
-					if (op.type === "delete") {
-						const { error: deleteError } = await supabase
-							.from("cities")
-							.delete()
-							.eq("user_id", user.id)
-							.eq("timezone", op.timezone);
-						if (deleteError) {
-							console.error("Sync city delete error:", deleteError);
-						} else {
+					try {
+						if (op.type === "delete") {
+							await deleteCityFromSupabase({
+								cityId: op.cityId,
+								timezone: op.timezone,
+								user,
+							});
+							success = true;
+						} else if (op.type === "pin") {
+							await updateCityPinnedInSupabase({
+								cityId: op.cityId,
+								timezone: op.timezone,
+								pinned: Boolean(op.payload.pinned),
+								user,
+							});
 							success = true;
 						}
-					} else if (op.type === "pin") {
-						const { error: pinError } = await supabase
-							.from("cities")
-							.update({ pinned: Boolean(op.payload.pinned) })
-							.eq("user_id", user.id)
-							.eq("timezone", op.timezone);
-						if (pinError && pinError.code !== "23514") {
-							console.error("Sync city pin error:", pinError);
-						} else {
-							// 23514 = another device already pinned 2 cities; drop the
-							// stale queued change instead of retrying forever.
+					} catch (syncError) {
+						const code = (syncError as { code?: string } | null)?.code;
+						if (op.type === "pin" && code === "23514") {
+							// Another device already pinned 2 places; drop the stale
+							// queued change instead of retrying forever.
 							success = true;
+						} else {
+							console.error(`Sync city ${op.type} error:`, syncError);
+							blockedPlaces.add(placeKey);
 						}
 					}
 
 					if (success && typeof op.opId === "number") {
 						await removeFromCityOutbox(op.opId);
-					} else if (!success) {
-						blockedCities.add(op.timezone);
 					}
 				}
 			}
@@ -156,7 +170,7 @@ export const WorldClockProvider = ({
 						fetchError
 					);
 					savedCities = await getCitiesFromIndexedDB();
-					setError("Couldn't reach the server — showing your saved cities.");
+					setError("Couldn't reach the server — showing your saved places.");
 				}
 			} else {
 				savedCities = await getCitiesFromIndexedDB();
@@ -164,17 +178,17 @@ export const WorldClockProvider = ({
 
 			savedCities = sortClockCities(savedCities);
 
-			// 3. The user's current zone is always the reference city
+			// 3. The user's current zone is always the reference place. Saved
+			// places are kept even when they share its timezone (e.g. Lagos and
+			// Abeokuta both use Africa/Lagos).
 			const home = getHomeCity();
-			const seen = new Set<string>([home.timezone]);
 			const others: ClockCity[] = [];
 
 			for (const saved of savedCities) {
 				if (!saved?.timezone) continue;
 				const timezone = sanitizeTimeZone(saved.timezone);
-				if (seen.has(timezone)) continue;
-				seen.add(timezone);
 				others.push({
+					id: saved.id || getLegacyCityId(timezone),
 					city: saved.city || getCityLabel(timezone),
 					timezone,
 					active: false,
@@ -253,23 +267,39 @@ export const WorldClockProvider = ({
 	}, [cities, now]);
 
 	const handleAddCity = useCallback(
-		async (tz: string) => {
+		async ({
+			timeZone: rawTimeZone,
+			cityLabel,
+		}: {
+			timeZone: string;
+			cityLabel?: string;
+		}) => {
 			if (!isOnline) {
 				toast.info("Cannot add cities while offline. Come back online!");
 				return;
 			}
 			if (!user) return;
 
-			const timezone = sanitizeTimeZone(tz);
+			const timezone = sanitizeTimeZone(rawTimeZone);
+			const displayCity = cityLabel?.trim() || getCityLabel(timezone);
 
-			// Dedupe BEFORE persisting anything (state, IndexedDB or Supabase)
-			if (cities.some((city) => city.timezone === timezone)) {
-				toast.info(`${getCityLabel(timezone)} is already on your world clock.`);
+			// Only an identical saved place is a duplicate. Different places in
+			// the same timezone (Lagos + Abeokuta) are allowed, as are same-name
+			// entries with a custom display name.
+			const existing = findDuplicateSavedPlace(cities, {
+				city: displayCity,
+				timezone,
+			});
+			if (existing) {
+				toast.info(
+					`${displayCity} is already on your world clock. Add a custom display name to track another place with the same name.`
+				);
 				return;
 			}
 
 			const newCity: ClockCity = {
-				city: getCityLabel(timezone),
+				id: crypto.randomUUID(),
+				city: displayCity,
 				timezone,
 				active: false,
 				pinned: canPinMoreCities(cities),
@@ -290,28 +320,31 @@ export const WorldClockProvider = ({
 				console.error("Failed to cache city locally:", cacheError);
 			}
 
-			setCities((prev) =>
-				prev.some((city) => city.timezone === timezone)
-					? prev
-					: [...prev, newCity]
-			);
+			setCities((prev) => [...prev, newCity]);
 		},
 		[cities, isOnline, user]
 	);
 
 	const handleDeleteCity = useCallback(
-		async (timezone: string) => {
+		async (cityId: string) => {
 			if (!user) return;
 
-			await deleteCityFromIndexedDB(timezone).catch((cacheError) => {
+			const target = cities.find(
+				(city) => city.id === cityId && !city.active
+			);
+			if (!target) return;
+			const syncCityId = isServerCityId(target.id) ? target.id : undefined;
+
+			await deleteCityFromIndexedDB(target.id).catch((cacheError) => {
 				console.error("Failed to delete city from cache:", cacheError);
 			});
-			setCities((prev) => prev.filter((city) => city.timezone !== timezone));
+			setCities((prev) => prev.filter((city) => city.id !== target.id));
 
 			const enqueueDelete = () =>
 				addToCityOutbox({
 					userId: user.id,
-					timezone,
+					...(syncCityId ? { cityId: syncCityId } : {}),
+					timezone: target.timezone,
 					type: "delete",
 					table: "cities",
 					payload: {},
@@ -324,7 +357,11 @@ export const WorldClockProvider = ({
 			}
 
 			try {
-				await deleteCityFromSupabase({ timezone, user });
+				await deleteCityFromSupabase({
+					cityId: syncCityId,
+					timezone: target.timezone,
+					user,
+				});
 			} catch (deleteError) {
 				console.error(
 					"Failed to delete city from Supabase — queued for retry:",
@@ -334,14 +371,19 @@ export const WorldClockProvider = ({
 				toast.info("Couldn't sync the removal right now — we'll retry later.");
 			}
 		},
-		[isOnline, user]
+		[cities, isOnline, user]
 	);
 
 	const handleTogglePin = useCallback(
-		async (timezone: string) => {
+		async (cityId: string) => {
 			if (!user) return;
 
-			const result = toggleCityPin(cities, timezone);
+			const target = cities.find(
+				(city) => city.id === cityId && !city.active
+			);
+			if (!target) return;
+
+			const result = toggleCityPin(cities, cityId);
 			if (!result.ok) {
 				if (result.reason === "limit") {
 					toast.info(
@@ -351,14 +393,13 @@ export const WorldClockProvider = ({
 				return;
 			}
 
-			const target = cities.find((city) => city.timezone === timezone);
-			if (!target) return;
 			const nextPinned = result.nextPinned;
+			const syncCityId = isServerCityId(target.id) ? target.id : undefined;
 
 			const applyLocal = async (pinned: boolean) => {
 				setCities((prev) =>
 					prev.map((city) =>
-						city.timezone === timezone ? { ...city, pinned } : city
+						city.id === target.id ? { ...city, pinned } : city
 					)
 				);
 				await saveCityToIndexedDB({ ...target, pinned }).catch(
@@ -371,7 +412,8 @@ export const WorldClockProvider = ({
 			const enqueuePin = () =>
 				addToCityOutbox({
 					userId: user.id,
-					timezone,
+					...(syncCityId ? { cityId: syncCityId } : {}),
+					timezone: target.timezone,
 					type: "pin",
 					table: "cities",
 					payload: { pinned: nextPinned },
@@ -388,7 +430,8 @@ export const WorldClockProvider = ({
 
 			try {
 				await updateCityPinnedInSupabase({
-					timezone,
+					cityId: syncCityId,
+					timezone: target.timezone,
 					pinned: nextPinned,
 					user,
 				});
@@ -396,7 +439,7 @@ export const WorldClockProvider = ({
 				console.error("Failed to update pinned city in Supabase:", pinError);
 				const code = (pinError as { code?: string } | null)?.code;
 				if (code === "23514") {
-					// Another device already has two pinned cities: restore the
+					// Another device already has two pinned places: restore the
 					// previous state instead of queueing an invalid retry.
 					await applyLocal(target.pinned);
 					toast.info(

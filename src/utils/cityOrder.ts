@@ -1,4 +1,5 @@
 export type OrderableCity = {
+	id?: string;
 	city: string;
 	timezone: string;
 	/** Server created_at timestamp; persisted in IndexedDB for offline ordering */
@@ -12,16 +13,18 @@ const toTimestamp = (value?: string): number | null => {
 };
 
 /**
- * One deterministic city order for online and offline reads:
- * created_at ascending, then city, then IANA timezone. Entries without a
- * persisted timestamp (older cache rows) sort after dated entries.
+ * One deterministic place order for online and offline reads:
+ * created_at ascending, then city, IANA timezone, and place id. Entries without
+ * a persisted timestamp (older cache rows) sort after dated entries.
  */
 export const sortClockCities = <T extends OrderableCity>(cities: T[]): T[] =>
 	[...cities].sort((a, b) => {
 		const aTime = toTimestamp(a.createdAt);
 		const bTime = toTimestamp(b.createdAt);
 		const tieBreak =
-			a.city.localeCompare(b.city) || a.timezone.localeCompare(b.timezone);
+			a.city.localeCompare(b.city) ||
+			a.timezone.localeCompare(b.timezone) ||
+			(a.id ?? "").localeCompare(b.id ?? "");
 
 		if (aTime === null && bTime === null) return tieBreak;
 		if (aTime === null) return 1;

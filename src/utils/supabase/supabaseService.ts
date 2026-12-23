@@ -10,39 +10,51 @@ import { formatTaskDeadline, resolveTaskDeadline } from "@/utils/tasks";
 export const syncCityToSupabase = async (city: ClockCity, user: User) => {
 	if (!user) return;
 
-	const { error } = await supabase.from("cities").upsert(
-		[
-			{
-				user_id: user.id,
-				city: city.city,
-				timezone: city.timezone,
-				pinned: city.pinned,
-			},
-		],
+	const { error } = await supabase.from("cities").insert([
 		{
-			onConflict: "user_id,timezone",
-		}
-	);
+			id: city.id,
+			user_id: user.id,
+			city: city.city,
+			timezone: city.timezone,
+			pinned: city.pinned,
+		},
+	]);
 
 	if (error) throw error;
 };
 
+type CityTarget = {
+	/** Server UUID; preferred so same-timezone places stay independent. */
+	cityId?: string;
+	/** Legacy fallback for cached rows / queued ops created before UUID keys. */
+	timezone?: string;
+	user: User;
+};
+
+const assertCityTarget = (cityId?: string, timezone?: string) => {
+	if (!cityId && !timezone) {
+		throw new Error("A city id or timezone is required");
+	}
+};
+
 export const updateCityPinnedInSupabase = async ({
+	cityId,
 	timezone,
 	pinned,
 	user,
-}: {
-	timezone: string;
+}: CityTarget & {
 	pinned: boolean;
-	user: User;
 }) => {
 	if (!user) return;
+	assertCityTarget(cityId, timezone);
 
-	const { error } = await supabase
+	const base = supabase
 		.from("cities")
 		.update({ pinned })
-		.eq("user_id", user.id)
-		.eq("timezone", timezone);
+		.eq("user_id", user.id);
+	const { error } = cityId
+		? await base.eq("id", cityId)
+		: await base.eq("timezone", timezone as string);
 
 	if (error) throw error;
 };
@@ -52,16 +64,18 @@ export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 
 	const { data, error } = await supabase
 		.from("cities")
-		.select("city, timezone, created_at, pinned")
+		.select("id, city, timezone, created_at, pinned")
 		.eq("user_id", user.id)
 		.order("created_at", { ascending: true })
-		.order("city", { ascending: true });
+		.order("city", { ascending: true })
+		.order("id", { ascending: true });
 
 	if (error) throw error;
 
 	return (data || [])
-		.filter((d) => Boolean(d.timezone))
+		.filter((d) => Boolean(d.id && d.timezone))
 		.map((d) => ({
+			id: d.id as string,
 			city: d.city ?? "",
 			timezone: d.timezone as string,
 			active: false,
@@ -72,19 +86,17 @@ export const fetchUserCities = async (user: User): Promise<ClockCity[]> => {
 };
 
 export const deleteCityFromSupabase = async ({
+	cityId,
 	timezone,
 	user,
-}: {
-	timezone: string;
-	user: User;
-}) => {
+}: CityTarget) => {
 	if (!user) return;
+	assertCityTarget(cityId, timezone);
 
-	const { error } = await supabase
-		.from("cities")
-		.delete()
-		.eq("user_id", user.id)
-		.eq("timezone", timezone);
+	const base = supabase.from("cities").delete().eq("user_id", user.id);
+	const { error } = cityId
+		? await base.eq("id", cityId)
+		: await base.eq("timezone", timezone as string);
 
 	if (error) throw error;
 };
@@ -166,7 +178,7 @@ export const fetchUserTransactionsFromSupabase = async (
 		.from("transactions")
 		.select("*")
 		.eq("user_id", user.id)
-		.order("date", { ascending: false });
+		.order("created_at", { ascending: false });
 
 	if (error) throw error;
 

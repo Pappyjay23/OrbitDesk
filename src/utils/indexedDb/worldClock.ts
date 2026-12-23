@@ -1,12 +1,15 @@
 import type { ClockCity } from "@/context/WorldClockContext";
+import { getLegacyCityId } from "@/utils/cityPlaces";
 import { notifyOutboxChanged } from "@/utils/outboxEvents";
-import { openDB } from "idb";
+import { openDB, unwrap } from "idb";
 
 export type CitySyncOperation = {
 	/** Auto-incrementing key (assigned by IndexedDB) */
 	opId?: number;
 	/** Outbox entries are scoped to the user who created them */
 	userId: string;
+	/** Server UUID for identity-based sync; absent on legacy queued ops */
+	cityId?: string;
 	timezone: string;
 	type: "delete" | "pin";
 	table: "cities";
@@ -16,7 +19,7 @@ export type CitySyncOperation = {
 
 // Database name and stores
 const DB_NAME = "worldClockDB";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const CITIES_STORE = "cities";
 const LEGACY_DELETE_SYNC_STORE = "deleteSyncQueue";
 const CITY_OUTBOX_STORE = "cityOutbox";
@@ -24,9 +27,36 @@ const CITY_OUTBOX_STORE = "cityOutbox";
 // Initialize IndexedDB
 const initDB = async () => {
 	return openDB(DB_NAME, DB_VERSION, {
-		upgrade(db) {
+		upgrade(db, oldVersion, _newVersion, transaction) {
 			if (!db.objectStoreNames.contains(CITIES_STORE)) {
-				db.createObjectStore(CITIES_STORE, { keyPath: "timezone" });
+				db.createObjectStore(CITIES_STORE, { keyPath: "id" });
+			} else if (oldVersion > 0 && oldVersion < 3) {
+				// v2 keyed saved cities by timezone, which makes two places in
+				// the same zone overwrite each other. Re-key by id and keep the
+				// cached rows until the next online fetch replaces them with
+				// their real server UUIDs.
+				const legacyStore = unwrap(transaction).objectStore(
+					CITIES_STORE
+				);
+				const migration = legacyStore.getAll();
+				migration.onsuccess = () => {
+					const legacyRows = (migration.result ?? []) as Array<
+						Partial<ClockCity> & { timezone?: string }
+					>;
+					db.deleteObjectStore(CITIES_STORE);
+					const store = db.createObjectStore(CITIES_STORE, {
+						keyPath: "id",
+					});
+					for (const row of legacyRows) {
+						if (!row?.timezone) continue;
+						const id = row.id || getLegacyCityId(row.timezone);
+						store.put({
+							...row,
+							id,
+							active: false,
+						});
+					}
+				};
 			}
 			// Kept so existing databases keep opening; the ordered cityOutbox
 			// replaces the legacy timestamp-keyed deleteSyncQueue.
@@ -89,10 +119,10 @@ export const getCitiesFromIndexedDB = async (): Promise<ClockCity[]> => {
 	return (await db.getAll(CITIES_STORE)) || [];
 };
 
-export const deleteCityFromIndexedDB = async (timezone: string) => {
+export const deleteCityFromIndexedDB = async (cityId: string) => {
 	await ensureDBReady();
 	const db = await initDB();
-	await db.delete(CITIES_STORE, timezone);
+	await db.delete(CITIES_STORE, cityId);
 };
 
 // Ordered city outbox: one row per operation, auto-increment key preserves order.
