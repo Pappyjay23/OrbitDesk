@@ -2,7 +2,7 @@
 
 **Your command center for global work.**
 
-[![CI](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml/badge.svg?branch=upgrade/p0-correctness)](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml)
+[![CI](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Pappyjay23/OrbitDesk/actions/workflows/ci.yml)
 
 OrbitDesk is a cross-border work dashboard for people who live across time zones and currencies. It brings world clocks, timezone-aware task reminders with web push, a multi-currency finance tracker, live FX/crypto conversion, and a personal focus space into one offline-first Progressive Web App.
 
