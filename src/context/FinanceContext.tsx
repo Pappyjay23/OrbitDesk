@@ -37,6 +37,7 @@ import {
 	getQueuedTransactionId,
 	normalizeTransactionId,
 } from "@/utils/transactionQueue";
+import { retryOnlineFetch } from "@/utils/retryOnlineFetch";
 
 export type SelectedDropdownOption = {
 	incomeMonth: string;
@@ -404,21 +405,21 @@ export const FinanceProvider = ({
 		if (isOnline && user) {
 			try {
 				savedTransactions = sortTransactions(
-					await fetchUserTransactionsFromSupabase(user)
+					await retryOnlineFetch(() =>
+						fetchUserTransactionsFromSupabase(user)
+					)
 				);
 				await saveTransactionsToIndexedDB(savedTransactions);
 			} catch (fetchError) {
-				console.error(
+				// Normal offline-first fallback: keep showing the cached copy
+				// silently rather than toasting an error on reconnect.
+				console.warn(
 					"Failed to fetch transactions from Supabase, using local cache:",
 					fetchError
 				);
 				savedTransactions = sortTransactions(
 					await getTransactionsFromIndexedDB()
 				);
-				// Stable id so StrictMode/session refreshes collapse into one toast.
-				toast.error("Couldn't refresh transactions — showing your saved copy.", {
-					id: "transactions-refresh-error",
-				});
 			}
 		} else {
 			savedTransactions = sortTransactions(

@@ -41,6 +41,7 @@ const HomeScreen = () => {
 						</div>
 					) : (
 						<div
+							data-home-clock-card
 							className={`mb-4 py-4 px-6 border bg-background border-foreground/20 border-foreground-20 w-full lg:w-fit rounded-[20px] ${
 								isDark
 									? "shadow-[inset_0_2px_10px_rgba(255,255,255,0.10),0_2px_10px_rgba(0,0,0,0.16)]"

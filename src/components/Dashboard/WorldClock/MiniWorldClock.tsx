@@ -28,12 +28,15 @@ const MiniWorldClock = () => {
 						</p>
 					)}
 				</div>
-				<div className='flex items-center gap-2 whitespace-nowrap'>
-					{/* Fixed-slot digits: proportional Satoshi glyphs, zero layout shift */}
-					<h1 className='font-black text-[3.2rem] md:text-[4rem] leading-none'>
+				<div
+					data-home-clock='current'
+					className='flex items-center gap-2 whitespace-nowrap'>
+					{/* Fixed-slot digits: proportional Satoshi glyphs, zero layout shift.
+					    Fluid on small screens so HH:MM:SS + AM/PM stays inside the card. */}
+					<h1 className='font-black text-[clamp(1.75rem,11vw,3.2rem)] md:text-[4rem] leading-none'>
 						<ClockTime value={currentRegion?.time ?? ""} />
 					</h1>
-					<span className='inline-block min-w-[1.5em] text-base md:text-[1.5rem] font-black'>
+					<span className='inline-block min-w-[1.5em] text-[clamp(0.8rem,3.2vw,1rem)] md:text-[1.5rem] font-black'>
 						{currentRegion?.ampm ?? ""}
 					</span>
 				</div>
@@ -59,11 +62,13 @@ const MiniWorldClock = () => {
 					</div>
 					{zone.time ? (
 						<>
-							<div className='flex justify-center items-end gap-1 font-bold whitespace-nowrap'>
-								<h3 className='text-[2.5rem] leading-none'>
+							<div
+								data-home-clock='pinned'
+								className='flex justify-center items-end gap-1 font-bold whitespace-nowrap'>
+								<h3 className='text-[clamp(1.8rem,8.5vw,2.5rem)] md:text-[2.5rem] leading-none'>
 									<ClockTime value={zone.time} />
 								</h3>
-								<span className='inline-block min-w-[1.6em] text-sm md:text-lg mb-1'>
+								<span className='inline-block min-w-[1.6em] text-[clamp(0.75rem,2.8vw,0.875rem)] md:text-lg mb-1'>
 									{zone.ampm}
 								</span>
 							</div>

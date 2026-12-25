@@ -20,6 +20,7 @@ import {
 	toggleCityPin,
 } from "@/utils/cityPins";
 import { sortClockCities } from "@/utils/cityOrder";
+import { retryOnlineFetch } from "@/utils/retryOnlineFetch";
 import {
 	CURRENT_CITY_ID,
 	findDuplicateSavedPlace,
@@ -162,15 +163,16 @@ export const WorldClockProvider = ({
 			let savedCities: ClockCity[] = [];
 			if (isOnline && user) {
 				try {
-					savedCities = await fetchUserCities(user);
+					savedCities = await retryOnlineFetch(() => fetchUserCities(user));
 					await saveCitiesToIndexedDB(savedCities);
 				} catch (fetchError) {
-					console.error(
+					// Use the cached list silently; the Offline/Back Online pill
+					// already communicates connectivity.
+					console.warn(
 						"Failed to fetch cities from Supabase, using local cache:",
 						fetchError
 					);
 					savedCities = await getCitiesFromIndexedDB();
-					setError("Couldn't reach the server — showing your saved places.");
 				}
 			} else {
 				savedCities = await getCitiesFromIndexedDB();

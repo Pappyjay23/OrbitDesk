@@ -22,6 +22,7 @@ import {
 } from "@/utils/supabase/supabaseService";
 import { toast } from "sonner";
 import { sortTasksForDisplay } from "@/utils/tasks";
+import { retryOnlineFetch } from "@/utils/retryOnlineFetch";
 
 export type Task = {
 	id: string;
@@ -299,18 +300,18 @@ export const TaskManagerProvider = ({
 		let savedTasks: Task[] = [];
 		if (isOnline && user) {
 			try {
-				savedTasks = await fetchUserTasksFromSupabase(user);
+				savedTasks = await retryOnlineFetch(() =>
+					fetchUserTasksFromSupabase(user)
+				);
 				await saveTasksToIndexedDB(savedTasks);
 			} catch (fetchError) {
-				console.error(
+				// Normal offline-first fallback: keep showing the cached copy
+				// silently rather than toasting an error on reconnect.
+				console.warn(
 					"Failed to fetch tasks from Supabase, using local cache:",
 					fetchError
 				);
 				savedTasks = await getTasksFromIndexedDB();
-				// Stable id so StrictMode/session refreshes collapse into one toast.
-				toast.error("Couldn't refresh tasks — showing your saved copy.", {
-					id: "tasks-refresh-error",
-				});
 			}
 		} else {
 			savedTasks = await getTasksFromIndexedDB();
