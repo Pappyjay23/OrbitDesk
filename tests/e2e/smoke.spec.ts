@@ -6,8 +6,24 @@ import { readFile } from "node:fs/promises";
  * and signs into the seeded public demo account (supabase/seed.sql).
  */
 
+// Keep the one-time notification prompt out of unrelated smoke tests; the
+// notification preferences test opens its own prefs modal explicitly.
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => {
+		try {
+			localStorage.setItem(
+				"orbitdesk_notification_preferences_v1",
+				JSON.stringify({ pushEnabled: false, leadMinutes: 0 })
+			);
+		} catch {
+			// Ignore storage access on non-origin documents.
+		}
+	});
+});
+
 async function dismissNotificationPrompt(page: Page) {
 	const overlay = page.locator("div.fixed.inset-0.z-\\[999\\]").first();
+	if ((await overlay.count()) === 0) return;
 	const close = overlay.locator("button").first();
 	try {
 		await close.waitFor({ state: "visible", timeout: 2500 });
@@ -21,6 +37,24 @@ async function dismissNotificationPrompt(page: Page) {
 	}
 }
 
+let missedRemindersChecked = false;
+
+async function dismissMissedReminders(page: Page) {
+	if (missedRemindersChecked) return;
+	missedRemindersChecked = true;
+	const dismissAll = page.getByRole("button", {
+		name: "Dismiss All",
+		exact: true,
+	});
+	try {
+		await dismissAll.waitFor({ state: "visible", timeout: 3000 });
+		await dismissAll.click();
+		await dismissAll.waitFor({ state: "detached", timeout: 3000 });
+	} catch {
+		// No overdue demo reminders for this run.
+	}
+}
+
 async function enterDemo(page: Page) {
 	await page.goto("/landing");
 	await page.getByRole("button", { name: /Try the live demo/i }).click();
@@ -29,6 +63,7 @@ async function enterDemo(page: Page) {
 		timeout: 15_000,
 	});
 	await dismissNotificationPrompt(page);
+	await dismissMissedReminders(page);
 }
 
 /** A saved place card by label + zone (timezones are no longer unique). */
@@ -888,6 +923,219 @@ test.describe("OrbitDesk smoke", () => {
 		expect(offlineCities).toEqual(onlineCities);
 
 		await page.context().setOffline(false);
+	});
+});
+
+test.describe("home clock fit and reconnect resilience", () => {
+	test.use({ timezoneId: "Africa/Lagos" });
+
+	test("home clocks stay inside their cards at small widths for 06:41:29", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await dismissNotificationPrompt(page);
+		await expect(
+			savedCityCard(page, "London", "Europe/London")
+		).toBeVisible();
+
+		// 18:41:29 WAT -> 06:41:29 PM in the fixed-width clock.
+		await page.clock.setFixedTime(new Date("2026-12-25T17:41:29.000Z"));
+		const currentClock = page.locator('[data-home-clock="current"]');
+		await expect(currentClock).toContainText("06:41:29", {
+			timeout: 3000,
+		});
+		await expect(currentClock).toContainText("PM");
+
+		for (const width of [320, 360, 375]) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.waitForTimeout(150);
+
+			const layout = await page.evaluate(() => {
+				return Array.from(
+					document.querySelectorAll<HTMLElement>("[data-home-clock]")
+				).map((row) => {
+					const card = row.closest<HTMLElement>(
+						"[data-home-clock-card], [data-city-id]"
+					);
+					if (!card) return null;
+					const style = getComputedStyle(card);
+					const cardRect = card.getBoundingClientRect();
+					const clock = row.querySelector<HTMLElement>("h1, h3") ?? row;
+					const clockRect = clock.getBoundingClientRect();
+					const ampmRect = row.children[1]?.getBoundingClientRect();
+					const paddingLeft = parseFloat(style.paddingLeft) || 0;
+					const paddingRight = parseFloat(style.paddingRight) || 0;
+					const borderLeft = parseFloat(style.borderLeftWidth) || 0;
+					const borderRight = parseFloat(style.borderRightWidth) || 0;
+					return {
+						label: card.getAttribute("data-city-label") || "current",
+						cardOverflow: card.scrollWidth - card.clientWidth,
+						left: Math.min(
+							clockRect.left,
+							ampmRect?.left ?? clockRect.left
+						),
+						right: Math.max(
+							clockRect.right,
+							ampmRect?.right ?? clockRect.right
+						),
+						contentLeft: cardRect.left + paddingLeft + borderLeft,
+						contentRight: cardRect.right - paddingRight - borderRight,
+					};
+				});
+			});
+
+			const measured = layout.filter(Boolean) as Array<{
+				label: string;
+				cardOverflow: number;
+				left: number;
+				right: number;
+				contentLeft: number;
+				contentRight: number;
+			}>;
+			expect(measured.length).toBeGreaterThanOrEqual(3);
+			for (const item of measured) {
+				expect(
+					item.cardOverflow,
+					`${item.label} card scroll width at ${width}px`
+				).toBeLessThanOrEqual(1);
+				expect(
+					item.left,
+					`${item.label} clock left edge at ${width}px`
+				).toBeGreaterThanOrEqual(item.contentLeft - 0.5);
+				expect(
+					item.right,
+					`${item.label} clock right edge at ${width}px`
+				).toBeLessThanOrEqual(item.contentRight + 0.5);
+			}
+		}
+	});
+
+	test("reconnect refresh failures retry silently without saved-copy errors", async ({
+		page,
+	}) => {
+		const isGet = (response: {
+			url: () => string;
+			request: () => { method: () => string };
+		}) => response.request().method() === "GET";
+		const isEndpoint = (
+			response: { url: () => string },
+			endpoint: "tasks" | "transactions" | "cities"
+		) => response.url().includes(`/rest/v1/${endpoint}`);
+		const initial = {
+			tasks: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "tasks") &&
+					response.ok()
+			),
+			transactions: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "transactions") &&
+					response.ok()
+			),
+			cities: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "cities") &&
+					response.ok()
+			),
+		};
+
+		await enterDemo(page);
+		await Promise.all([
+			initial.tasks,
+			initial.transactions,
+			initial.cities,
+		]);
+		await dismissNotificationPrompt(page);
+
+		// Mount the World Clock screen before reconnecting so the old inline
+		// "Couldn't reach the server" fallback banner would be visible too.
+		await page.goto("/dashboard/world-clock", {
+			waitUntil: "domcontentloaded",
+		});
+		await dismissNotificationPrompt(page);
+		await expect(
+			savedCityCard(page, "London", "Europe/London")
+		).toBeVisible();
+		await page.waitForTimeout(300);
+
+		const forcedFailures = { tasks: 0, transactions: 0, cities: 0 };
+		const failNext = { tasks: true, transactions: true, cities: true };
+		const endpointPatterns = [
+			["tasks", "**/rest/v1/tasks*"],
+			["transactions", "**/rest/v1/transactions*"],
+			["cities", "**/rest/v1/cities*"],
+		] as const;
+		for (const [endpoint, pattern] of endpointPatterns) {
+			await page.route(pattern, async (route) => {
+				if (route.request().method() !== "GET") {
+					await route.continue();
+					return;
+				}
+				if (failNext[endpoint]) {
+					failNext[endpoint] = false;
+					forcedFailures[endpoint] += 1;
+					await route.fulfill({
+						status: 503,
+						contentType: "application/json",
+						body: JSON.stringify({ message: "temporary reconnect failure" }),
+					});
+					return;
+				}
+				await route.continue();
+			});
+		}
+
+		await page.context().setOffline(true);
+		await expect(
+			page.getByText("Offline", { exact: true }).filter({ visible: true })
+		).toBeVisible();
+
+		const retrySuccess = {
+			tasks: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "tasks") &&
+					response.ok()
+			),
+			transactions: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "transactions") &&
+					response.ok()
+			),
+			cities: page.waitForResponse(
+				(response) =>
+					isGet(response) &&
+					isEndpoint(response, "cities") &&
+					response.ok()
+			),
+		};
+		await page.context().setOffline(false);
+		await Promise.all([
+			retrySuccess.tasks,
+			retrySuccess.transactions,
+			retrySuccess.cities,
+		]);
+		expect(forcedFailures).toEqual({
+			tasks: 1,
+			transactions: 1,
+			cities: 1,
+		});
+
+		await expect(
+			page
+				.locator("[data-sonner-toast]")
+				.filter({ hasText: /Couldn't refresh|saved copy/i })
+		).toHaveCount(0);
+		await expect(
+			page.getByText(/Couldn't reach the server/i)
+		).toHaveCount(0);
+		await expect(
+			savedCityCard(page, "London", "Europe/London")
+		).toBeVisible();
 	});
 });
 
