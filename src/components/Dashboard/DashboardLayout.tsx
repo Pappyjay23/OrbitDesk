@@ -300,8 +300,8 @@ const DashboardLayout = () => {
 					<div className='mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-foreground/15 bg-foreground/5 px-4 py-2 text-xs'>
 						<span>
 							<strong>Demo workspace</strong> — explore freely. Changes are
-							temporary and may be reset; create an account to keep your own
-							data.
+							temporary and the demo resets for the next visitor; create an
+							account to keep your own data.
 						</span>
 						<button
 							type='button'

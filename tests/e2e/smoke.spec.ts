@@ -91,6 +91,51 @@ test.describe("OrbitDesk smoke", () => {
 		).toBeVisible();
 	});
 
+	test("reopening the live demo resets the shared workspace", async ({
+		page,
+	}) => {
+		await enterDemo(page);
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(
+			savedCityCard(page, "Tokyo", "Asia/Tokyo")
+		).toBeVisible();
+
+		// Make a change that would otherwise persist in the shared demo account.
+		const deleteTokyo = page.waitForResponse(
+			(response) =>
+				response.url().includes("/rest/v1/cities") &&
+				response.request().method() === "DELETE"
+		);
+		await page.getByRole("button", { name: "Remove Tokyo" }).click();
+		await page.getByRole("button", { name: "Yes, Delete" }).click();
+		expect((await deleteTokyo).ok()).toBeTruthy();
+		await expect(
+			savedCityCard(page, "Tokyo", "Asia/Tokyo")
+		).toHaveCount(0);
+
+		await page
+			.getByRole("button", { name: "Sign out" })
+			.filter({ visible: true })
+			.first()
+			.click();
+		await page.waitForURL("**/login", { timeout: 15_000 });
+
+		// A fresh demo entry resets the workspace back to its seeded state.
+		await enterDemo(page);
+		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
+		await dismissNotificationPrompt(page);
+		await expect(
+			savedCityCard(page, "Tokyo", "Asia/Tokyo")
+		).toBeVisible();
+		await expect(
+			savedCityCard(page, "New York", "America/New_York")
+		).toHaveAttribute("data-pinned", "true");
+		await expect(
+			savedCityCard(page, "London", "Europe/London")
+		).toHaveAttribute("data-pinned", "true");
+	});
+
 	test("focus page opens from the dashboard header and runs a custom session", async ({
 		page,
 	}) => {

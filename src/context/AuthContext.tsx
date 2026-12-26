@@ -168,6 +168,24 @@ export const AuthContextProvider = ({
 				return { success: false, error: error.message ?? String(error) };
 			}
 
+			// Each demo entry starts from the initial sample workspace so
+			// visitors never inherit another visitor's temporary edits.
+			const { error: resetError } = await supabase.rpc(
+				"reset_demo_workspace"
+			);
+			if (resetError) {
+				console.error("Demo workspace reset error:", resetError);
+				try {
+					await supabase.auth.signOut();
+				} catch (signOutError) {
+					console.error("Failed to sign out after demo reset error:", signOutError);
+				}
+				return {
+					success: false,
+					error: "Could not start the demo. Please try again.",
+				};
+			}
+
 			localStorage.setItem("provider", "email");
 			localStorage.setItem("orbit_desk_returning_user", "true");
 			return { success: true, data };
