@@ -323,7 +323,10 @@ export const TaskManagerProvider = ({
 	useEffect(() => {
 		if (user) {
 			void loadTasks();
+			return;
 		}
+		setTasks([]);
+		setSelectedTask(null);
 	}, [user, loadTasks]);
 
 	const values = {

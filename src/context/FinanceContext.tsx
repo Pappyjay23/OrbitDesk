@@ -433,7 +433,9 @@ export const FinanceProvider = ({
 	useEffect(() => {
 		if (user) {
 			void loadTransactions();
+			return;
 		}
+		setTransactions([]);
 	}, [user, loadTransactions]);
 
 	useEffect(() => {

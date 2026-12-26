@@ -101,18 +101,26 @@ test.describe("OrbitDesk smoke", () => {
 			savedCityCard(page, "Tokyo", "Asia/Tokyo")
 		).toBeVisible();
 
-		// Make a change that would otherwise persist in the shared demo account.
-		const deleteTokyo = page.waitForResponse(
+		// Add a city that would otherwise persist in the shared demo account.
+		await page.getByRole("button", { name: /Add another city/i }).click();
+		await expect(
+			page.getByRole("heading", { name: "Add New City" })
+		).toBeVisible();
+		await page.getByLabel("Search cities or timezones").fill("Cincinnati");
+		const cincinnati = page
+			.getByRole("button", { name: /Cincinnati/ })
+			.first();
+		await expect(cincinnati).toBeVisible({ timeout: 10_000 });
+		const cityInsert = page.waitForResponse(
 			(response) =>
 				response.url().includes("/rest/v1/cities") &&
-				response.request().method() === "DELETE"
+				response.request().method() === "POST"
 		);
-		await page.getByRole("button", { name: "Remove Tokyo" }).click();
-		await page.getByRole("button", { name: "Yes, Delete" }).click();
-		expect((await deleteTokyo).ok()).toBeTruthy();
+		await cincinnati.click();
+		expect((await cityInsert).ok()).toBeTruthy();
 		await expect(
-			savedCityCard(page, "Tokyo", "Asia/Tokyo")
-		).toHaveCount(0);
+			savedCityCard(page, "Cincinnati", "America/New_York")
+		).toBeVisible();
 
 		await page
 			.getByRole("button", { name: "Sign out" })
@@ -121,10 +129,25 @@ test.describe("OrbitDesk smoke", () => {
 			.click();
 		await page.waitForURL("**/login", { timeout: 15_000 });
 
+		// Delay the reset RPC to make the session-gating race deterministic:
+		// providers must not fetch/render pre-reset rows while it runs.
+		await page.route("**/rest/v1/rpc/reset_demo_workspace", async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			const response = await route.fetch();
+			await route.fulfill({ response });
+		});
+
 		// A fresh demo entry resets the workspace back to its seeded state.
 		await enterDemo(page);
-		await page.goto("/dashboard/world-clock", { waitUntil: "networkidle" });
-		await dismissNotificationPrompt(page);
+		// Navigate client-side without a full reload so stale React state or
+		// cached/queued rows would be caught immediately.
+		const worldClockLink = page.getByRole("link", { name: "World Clock" });
+		await worldClockLink.hover({ force: true });
+		await worldClockLink.click();
+		await page.waitForURL("**/dashboard/world-clock");
+		await expect(
+			savedCityCard(page, "Cincinnati", "America/New_York")
+		).toHaveCount(0);
 		await expect(
 			savedCityCard(page, "Tokyo", "Asia/Tokyo")
 		).toBeVisible();
