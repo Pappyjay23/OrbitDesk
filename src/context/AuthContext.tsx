@@ -1,7 +1,8 @@
 import { supabase } from "@/utils/supabase/supabaseClient";
 import { DEMO_EMAIL, DEMO_PASSWORD } from "@/utils/demo";
+import { clearDemoLocalState } from "@/utils/demoLocalState";
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 
@@ -38,6 +39,29 @@ const credentialsSchema = z.object({
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+const buildUserFromSession = (
+	session: Session | null
+): { [key: string]: string | boolean } | undefined => {
+	if (!session?.user) return undefined;
+
+	const provider = localStorage.getItem("provider");
+	const identity = session.user.identities?.find(
+		(identity) => identity.provider === provider
+	);
+
+	// Prefer the identity's data but always layer the user's metadata on top
+	// (first_name, last_name, full_name, avatar_url). Email signups and the
+	// seeded demo account keep their names there, so profile UI always renders.
+	const identityData =
+		identity?.identity_data ??
+		session.user.identities?.[0]?.identity_data ??
+		{};
+	return {
+		...identityData,
+		...session.user.user_metadata,
+	};
+};
+
 export const AuthContextProvider = ({
 	children,
 }: {
@@ -46,6 +70,7 @@ export const AuthContextProvider = ({
 	const [session, setSession] = useState<Session | null>(null);
 	const [isLoadingSession, setIsLoadingSession] = useState<boolean>(true);
 	const [user, setUser] = useState<{ [key: string]: string | boolean }>();
+	const demoSignInPendingRef = useRef(false);
 
 	const signUpWithEmail = async ({
 		email,
@@ -157,6 +182,9 @@ export const AuthContextProvider = ({
 	};
 
 	const signInWithDemo = async (): Promise<AuthResult> => {
+		// Hold back session publication until the demo data reset + local cache
+		// cleanup finish, so mounted providers never fetch pre-reset rows.
+		demoSignInPendingRef.current = true;
 		try {
 			const { data, error } = await supabase.auth.signInWithPassword({
 				email: DEMO_EMAIL,
@@ -164,6 +192,7 @@ export const AuthContextProvider = ({
 			});
 
 			if (error) {
+				demoSignInPendingRef.current = false;
 				console.error("Demo sign-in error:", error);
 				return { success: false, error: error.message ?? String(error) };
 			}
@@ -175,22 +204,41 @@ export const AuthContextProvider = ({
 			);
 			if (resetError) {
 				console.error("Demo workspace reset error:", resetError);
+				demoSignInPendingRef.current = false;
 				try {
 					await supabase.auth.signOut();
 				} catch (signOutError) {
 					console.error("Failed to sign out after demo reset error:", signOutError);
 				}
+				setSession(null);
+				setUser(undefined);
+				setIsLoadingSession(false);
 				return {
 					success: false,
 					error: "Could not start the demo. Please try again.",
 				};
 			}
 
+			await clearDemoLocalState();
+
 			localStorage.setItem("provider", "email");
 			localStorage.setItem("orbit_desk_returning_user", "true");
+			demoSignInPendingRef.current = false;
+			setSession(data.session);
+			setUser(buildUserFromSession(data.session));
+			setIsLoadingSession(false);
 			return { success: true, data };
 		} catch (err: unknown) {
 			console.error("Unexpected demo sign-in error:", err);
+			demoSignInPendingRef.current = false;
+			try {
+				await supabase.auth.signOut();
+			} catch (signOutError) {
+				console.error("Failed to sign out after demo sign-in error:", signOutError);
+			}
+			setSession(null);
+			setUser(undefined);
+			setIsLoadingSession(false);
 			return {
 				success: false,
 				error: "Could not start the demo. Please try again.",
@@ -200,52 +248,33 @@ export const AuthContextProvider = ({
 
 	// Sign out
 	const signOut = async () => {
+		const wasDemo = session?.user?.email === DEMO_EMAIL;
 		const { error } = await supabase.auth.signOut();
 		if (error) {
 			console.error("Error signing out:", error);
 			toast.error("Error signing out");
 			return;
 		}
+		if (wasDemo) {
+			await clearDemoLocalState();
+		}
 		localStorage.removeItem("provider");
 	};
 
 	useEffect(() => {
-		const updateUserFromSession = (session: Session | null) => {
-			if (!session?.user) {
-				setUser(undefined);
-				return;
-			}
-
-			const provider = localStorage.getItem("provider");
-			const identity = session.user.identities?.find(
-				(identity) => identity.provider === provider
-			);
-
-			// Prefer the identity's data but always layer the user's metadata on top
-			// (first_name, last_name, full_name, avatar_url). Email signups and the
-			// seeded demo account keep their names there, so profile UI always renders.
-			const identityData =
-				identity?.identity_data ??
-				session.user.identities?.[0]?.identity_data ??
-				{};
-			const userData = {
-				...identityData,
-				...session.user.user_metadata,
-			};
-			setUser(userData);
-		};
-
 		supabase.auth.getSession().then(({ data: { session } }) => {
+			if (demoSignInPendingRef.current) return;
 			setSession(session);
 			setIsLoadingSession(false);
-			updateUserFromSession(session);
+			setUser(buildUserFromSession(session));
 		});
 
 		const { data: subscription } = supabase.auth.onAuthStateChange(
 			(_event, session) => {
+				if (demoSignInPendingRef.current) return;
 				setSession(session);
 				setIsLoadingSession(false);
-				updateUserFromSession(session);
+				setUser(buildUserFromSession(session));
 			}
 		);
 

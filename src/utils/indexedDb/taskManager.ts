@@ -121,3 +121,27 @@ export const removeFromTaskSyncQueue = async (opId: number): Promise<void> => {
 	await db.delete(TASK_OUTBOX_STORE, opId);
 	notifyOutboxChanged();
 };
+
+/** Drop cached tasks and queued operations for a user (demo cleanup). */
+export const clearTasksLocalData = async (userId: string): Promise<void> => {
+	await ensureDBReady();
+	const db = await initDB();
+	const tx = db.transaction(
+		[TASKS_STORE, TASK_OUTBOX_STORE, LEGACY_SYNC_STORE],
+		"readwrite"
+	);
+	await tx.objectStore(TASKS_STORE).clear();
+	const outbox = tx.objectStore(TASK_OUTBOX_STORE);
+	const operations = (await outbox.getAll()) as TaskSyncOperation[];
+	for (const operation of operations) {
+		if (
+			operation.userId === userId &&
+			typeof operation.opId === "number"
+		) {
+			await outbox.delete(operation.opId);
+		}
+	}
+	await tx.objectStore(LEGACY_SYNC_STORE).clear();
+	await tx.done;
+	notifyOutboxChanged();
+};

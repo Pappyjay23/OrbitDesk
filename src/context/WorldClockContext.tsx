@@ -212,7 +212,11 @@ export const WorldClockProvider = ({
 	useEffect(() => {
 		if (user) {
 			void loadTimeZones();
+			return;
 		}
+		setCities([]);
+		setError(null);
+		setIsLoading(false);
 	}, [user, isOnline, loadTimeZones]);
 
 	// One clock tick for the whole provider; paused while the tab is hidden.

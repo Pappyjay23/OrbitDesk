@@ -147,3 +147,27 @@ export const removeFromCityOutbox = async (opId: number): Promise<void> => {
 	await db.delete(CITY_OUTBOX_STORE, opId);
 	notifyOutboxChanged();
 };
+
+/** Drop cached cities and queued operations for a user (demo cleanup). */
+export const clearCitiesLocalData = async (userId: string): Promise<void> => {
+	await ensureDBReady();
+	const db = await initDB();
+	const tx = db.transaction(
+		[CITIES_STORE, CITY_OUTBOX_STORE, LEGACY_DELETE_SYNC_STORE],
+		"readwrite"
+	);
+	await tx.objectStore(CITIES_STORE).clear();
+	const outbox = tx.objectStore(CITY_OUTBOX_STORE);
+	const operations = (await outbox.getAll()) as CitySyncOperation[];
+	for (const operation of operations) {
+		if (
+			operation.userId === userId &&
+			typeof operation.opId === "number"
+		) {
+			await outbox.delete(operation.opId);
+		}
+	}
+	await tx.objectStore(LEGACY_DELETE_SYNC_STORE).clear();
+	await tx.done;
+	notifyOutboxChanged();
+};
